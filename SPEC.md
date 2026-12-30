@@ -453,4 +453,9 @@ Items 1–4 are approved. The rest are working assumptions.
 12. Kokoro’s speed on your machine is unmeasured. Log synthesis time against audio length in v0.1; slower than real time breaks the buffer design.
 13. TTS and the LLM share memory. If playback stutters during batches, pause the LLM worker while the queue is short.
 14. PyMuPDF is AGPL or commercial licensed, and the repo can be cloned by anyone. The repo is licensed AGPL-3.0; add the LICENSE file before the first push. Keep the database, audio cache and real book text out of the repo.
- 
+## 7. Judge addendum (overrides anything above)
+
+1. "context-compiler/" means the repo root. `app/`, `storage/`, `ingestion/`, `audio/`, `ui/` and `config.py` sit beside `tests/`.
+2. `seek` saves the resume position. A `played` request updates it only if its epoch is current. Older ones are still logged and count as heard.
+3. URL imports block any address that is not globally routable, and multicast.
+4. The test page is served at `GET /ui/dev.html`.
