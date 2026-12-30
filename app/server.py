@@ -1,0 +1,189 @@
+import argparse
+import asyncio
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+from functools import partial
+from pathlib import Path
+from typing import Literal
+
+import httpx
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, ValidationError
+
+from app.errors import ReadbackError
+from audio.buffer_queue import BufferQueue
+from audio.session import record_played, save_position, start_seek, store_flag
+from audio.tts_engine import fake_synthesize, synthesize
+from config import ALLOWED_HOSTS, ALLOWED_ORIGINS, DATA_DIR, EXPORT_FLUSH_BUDGET_S, PORT
+from ingestion.fetcher import fetch_url, system_resolve
+from ingestion.ingest import ingest
+from storage.db import Database
+from storage.models import Synth
+
+UI = Path(__file__).resolve().parents[1] / "ui"
+
+
+class Article(BaseModel):
+    url: str
+
+
+class Seek(BaseModel):
+    seq: int = Field(ge=0, strict=True)
+
+
+class Played(Seek):
+    epoch: int = Field(gt=0, strict=True)
+
+
+class Hotkey(Seek):
+    mode: Literal["hotkey"]
+
+
+class Selection(BaseModel):
+    mode: Literal["selection"]
+    start_seq: int = Field(ge=0, strict=True)
+    end_seq: int = Field(ge=0, strict=True)
+
+
+def create_app(
+    data_dir: Path,
+    *,
+    synth: Synth,
+    llm: Callable | None = None,
+    validate_diagram: Callable | None = None,
+    resolve: Callable[[str], list[str]] = system_resolve,
+    transport: httpx.BaseTransport | None = None,
+    auto_synthesis: bool = True,
+    export_budget_s: float = EXPORT_FLUSH_BUDGET_S,
+) -> FastAPI:
+    if Path(data_dir).resolve().is_relative_to(UI.parent):
+        raise ValueError("Choose a data directory outside the repository")
+    db = Database(Path(data_dir) / "compiler.db")
+    cache = Path(data_dir) / "audio"
+    queue = BufferQueue(synth, db, cache / "fake" if synth is fake_synthesize else cache)
+    session = None
+    playback_lock = asyncio.Lock()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        yield
+        await queue.close()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.queue = queue
+
+    @app.middleware("http")
+    async def local_only(request, call_next):
+        hosts = request.headers.getlist("host")
+        origins = request.headers.getlist("origin")
+        if (
+            len(hosts) != 1
+            or hosts[0] not in ALLOWED_HOSTS
+            or len(origins) > 1
+            or any(origin not in ALLOWED_ORIGINS for origin in origins)
+        ):
+            return JSONResponse({"code": "FORBIDDEN"}, 403)
+        if request.method == "POST":
+            types = request.headers.getlist("content-type")
+            media = types[0].split(";")[0].strip().lower() if len(types) == 1 else ""
+            if media != "application/json" and not (
+                request.url.path == "/documents" and media == "application/pdf"
+            ):
+                return JSONResponse({"code": "BAD_CONTENT_TYPE"}, 415)
+            request.state.media = media
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'"
+        )
+        return response
+
+    @app.exception_handler(ReadbackError)
+    async def error_response(request, error):
+        return JSONResponse({"code": error.code}, error.status)
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_input(request, error):
+        return JSONResponse({"code": "BAD_SEQ"}, 422)
+
+    def import_document(media, body):
+        if media == "application/pdf":
+            doc, created = ingest(db, pdf=body)
+        else:
+            try:
+                source = Article.model_validate_json(body).url
+            except ValidationError as error:
+                raise ReadbackError("FETCH_FAILED") from error
+            fetch = partial(fetch_url, resolve=resolve, transport=transport)
+            doc, created = ingest(db, url=source, fetch=fetch)
+        return JSONResponse(db.summary(doc.id), 201 if created else 200)
+
+    @app.post("/documents")
+    async def upload(request: Request):
+        return await asyncio.to_thread(import_document, request.state.media, await request.body())
+
+    @app.get("/documents/{key}")
+    def metadata(key: str):
+        return db.metadata(key)
+
+    @app.get("/documents/{key}/pages/{number}")
+    def page(key: str, number: int):
+        return db.page(key, number)
+
+    @app.post("/documents/{key}/seek")
+    async def seek(key: str, body: Seek):
+        nonlocal session
+        async with playback_lock:
+            epoch = await asyncio.to_thread(start_seek, db, key, body.seq)
+            session = (key, epoch)
+            await queue.seek(key, body.seq)
+        return {"epoch": epoch}
+
+    @app.post("/documents/{key}/played")
+    async def record(key: str, body: Played):
+        async with playback_lock:
+            await asyncio.to_thread(record_played, db, key, body.seq, body.epoch)
+            if session == (key, body.epoch):
+                await queue.advance(key, body.seq)
+        return Response(status_code=204)
+
+    @app.post("/documents/{key}/position")
+    def position(key: str, body: Seek):
+        save_position(db, key, body.seq)
+        return Response(status_code=204)
+
+    @app.get("/documents/{key}/sentences/{seq}/audio")
+    async def audio(key: str, seq: int):
+        path = await queue.get_audio(key, seq)
+        return FileResponse(path, media_type="audio/wav") if path else Response(status_code=204)
+
+    @app.post("/documents/{key}/flags")
+    def flag(key: str, body: Hotkey | Selection):
+        if isinstance(body, Hotkey):
+            start = end = body.seq
+        else:
+            start, end = sorted((body.start_seq, body.end_seq))
+        flag, created = store_flag(db, key, body.mode, start, end)
+        result = {
+            "flag_id": flag.id,
+            "start_seq": flag.start_seq,
+            "end_seq": flag.end_seq,
+            "status": flag.status,
+            "mode": flag.mode,
+        }
+        return JSONResponse(result, 201 if created else 200)
+
+    app.mount("/ui", StaticFiles(directory=UI), name="ui")
+    return app
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--fake-tts", action="store_true")
+    args = parser.parse_args()
+    voice = fake_synthesize if args.fake_tts else synthesize
+    uvicorn.run(create_app(DATA_DIR, synth=voice), host="127.0.0.1", port=PORT)
