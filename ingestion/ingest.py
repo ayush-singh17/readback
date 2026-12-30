@@ -1,0 +1,100 @@
+import re
+from collections import defaultdict
+from collections.abc import Callable
+
+from ingestion.errors import IngestError
+from ingestion.fetcher import fetch_url, system_resolve
+from ingestion.front_matter_detector import detect_front_matter
+from ingestion.pdf_parser import parse_pdf
+from ingestion.sanitizer import sanitize
+from ingestion.segmenter import split_sentences
+from ingestion.web_parser import parse_web
+from storage.models import Document, Heading, Sentence
+
+
+def build_sentences(parsed, body_page):
+    sentences = []
+    headings = []
+    previous = None
+    for paragraph, block in enumerate(parsed.blocks):
+        code = block.kind == "code"
+        pieces = [block.text] if code else split_sentences(block.text)
+        if not pieces:
+            continue
+        if (
+            parsed.source_type == "pdf"
+            and previous
+            and block.page != body_page
+            and previous.kind == block.kind == "para"
+            and block.page == previous.page + 1
+            and not re.search(r"""[.!?:]["'”’)\]]*$""", sentences[-1].raw_text)
+            and sentences[-1].tts_text
+            and sanitize(pieces[0])
+        ):
+            last = sentences.pop()
+            prefix = last.raw_text
+            if prefix.endswith("-") and pieces[0][0].islower():
+                prefix = prefix[:-1]
+            else:
+                prefix += " "
+            joined, *overflow = split_sentences(prefix + pieces.pop(0))
+            sentences.append(
+                Sentence(
+                    last.doc_id,
+                    last.seq,
+                    last.page,
+                    last.paragraph,
+                    last.page_kind,
+                    joined,
+                    sanitize(joined),
+                )
+            )
+            pieces = overflow + pieces
+        if block.kind == "heading":
+            headings.append(Heading(block.level or 1, block.text, len(sentences)))
+        for raw in pieces:
+            kind = "front_matter" if block.page < body_page else "body"
+            sentences.append(
+                Sentence(
+                    parsed.content_hash,
+                    len(sentences),
+                    block.page,
+                    paragraph,
+                    kind,
+                    raw,
+                    sanitize(raw, is_code=code),
+                )
+            )
+        previous = block
+    if parsed.toc:
+        pages = defaultdict(list)
+        for sentence in sentences:
+            pages[sentence.page].append(sentence)
+        for entry in parsed.toc:
+            page = pages[entry.page]
+            if page:
+                title = entry.title.strip().casefold()
+                seq = next((s.seq for s in page if title in s.raw_text.casefold()), page[0].seq)
+                headings.append(Heading(entry.level, entry.title, seq))
+    return sentences, headings
+
+
+def ingest(
+    db, *, pdf: bytes | None = None, url: str | None = None, fetch: Callable[[str], str] | None = None
+) -> tuple[Document, bool]:
+    if pdf is not None and url is None:
+        parsed = parse_pdf(pdf)
+        body_page = detect_front_matter(parsed.blocks, parsed.toc)
+    elif url is not None and pdf is None:
+        html = fetch(url) if fetch else fetch_url(url, resolve=system_resolve)
+        parsed = parse_web(html, url)
+        body_page = 1
+    else:
+        raise IngestError("UNSUPPORTED")
+    sentences, headings = build_sentences(parsed, body_page)
+    start = next((s.seq for s in sentences if s.page >= body_page and s.tts_text), None)
+    if start is None:
+        start = next((s.seq for s in sentences if s.tts_text), None)
+    if start is None:
+        raise IngestError("NO_TEXT")
+    return db.save(parsed, url or "", start, body_page, sentences, headings)

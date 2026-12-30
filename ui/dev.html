@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Readback · Listening test</title>
+  <link rel="stylesheet" href="dev.css">
+  <script src="dev.js" defer></script>
+</head>
+<body>
+  <header>
+    <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
+      <path d="M3 16v6M9 10v18M15 4v30M21 13v12M27 8v22M33 15v8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <strong>Readback</strong>
+    <small>Listening test · v0.1</small>
+  </header>
+  <main>
+    <form id="importer">
+      <button type="button" id="pick">Open PDF</button>
+      <input type="file" accept="application/pdf" id="pdf" hidden>
+      <span>or</span>
+      <input type="url" id="url" aria-label="Article URL" placeholder="Paste an article URL" required>
+      <button>Import</button>
+    </form>
+    <p id="status" role="status">Open a PDF or import an article to start listening.</p>
+    <section id="reader" hidden>
+      <h1 id="title"></h1>
+      <nav aria-label="Playback">
+        <button id="play">Play</button>
+        <select id="pages" aria-label="Jump to page"></select>
+        <button id="heading">Next heading</button>
+        <button id="flag" disabled>Flag <kbd>C</kbd></button>
+        <button id="selection" hidden>Flag selection</button>
+      </nav>
+      <p id="hint">Double-click a sentence to jump. Drag across text to flag a selection.</p>
+      <article id="text"></article>
+    </section>
+  </main>
+</body>
+</html>
