@@ -20,5 +20,4 @@ EXPORT_FLUSH_BUDGET_S = 300
 DATA_DIR = Path(os.getenv("CC_DATA_DIR", "~/.context-compiler")).expanduser()
 SAMPLE_RATE = 24000
 VOICE = "af_heart"
-KOKORO_DIR = os.getenv("READBACK_KOKORO_DIR")
 KOKORO_REPO = "hexgrad/Kokoro-82M"

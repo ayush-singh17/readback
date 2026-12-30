@@ -9,7 +9,5 @@ __pycache__/
 *.epub
 *.pdf
 .env
-*.onnx
 *.pt
 *.pth
-voices-*.bin

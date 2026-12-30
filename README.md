@@ -20,9 +20,7 @@ Kokoro downloads the model and the English voice on first use through the standa
 
 The default data directory is `~/.context-compiler`. Set `CC_DATA_DIR` to use another directory outside the repository. Keep the database, audio and models private.
 
-## Local voice test
-
-To use existing Kokoro ONNX weights, install `kokoro-onnx==0.7.0` and set `READBACK_KOKORO_DIR` to the directory containing `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` from the [Kokoro v1.0 release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0). Unset the variable to use the normal Hugging Face download and cache.
+## Tests
 
 Stop the server before running the suite. The end-to-end test starts its own server on port 8765 and uses real speech.
 

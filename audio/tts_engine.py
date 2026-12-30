@@ -3,9 +3,8 @@ import logging
 import time
 import wave
 from functools import cache
-from pathlib import Path
 
-from config import KOKORO_DIR, KOKORO_REPO, SAMPLE_RATE, VOICE
+from config import KOKORO_REPO, SAMPLE_RATE, VOICE
 
 
 def wav(pcm):
@@ -26,34 +25,15 @@ def load_voice():
     from kokoro import KPipeline
 
     torch.set_num_threads(min(torch.get_num_threads(), 4))
-    if not KOKORO_DIR:
-        return KPipeline(lang_code="a", repo_id=KOKORO_REPO), None
-
-    import onnxruntime
-    from kokoro_onnx import Kokoro
-
-    directory = Path(KOKORO_DIR).expanduser()
-    options = onnxruntime.SessionOptions()
-    options.intra_op_num_threads = 2
-    session = onnxruntime.InferenceSession(str(directory / "kokoro-v1.0.int8.onnx"), options)
-    engine = Kokoro.from_session(session, str(directory / "voices-v1.0.bin"))
-    return KPipeline(lang_code="a", repo_id=KOKORO_REPO, model=False), engine
+    return KPipeline(lang_code="a", repo_id=KOKORO_REPO)
 
 
 def synthesize(text: str) -> bytes:
     import numpy as np
 
     start = time.monotonic()
-    pipeline, local = load_voice()
-    chunks = []
-    for chunk in pipeline(text, voice=None if local else VOICE):
-        if local:
-            audio, rate = local.create(chunk.phonemes, voice=VOICE, is_phonemes=True)
-            if rate != SAMPLE_RATE:
-                raise ValueError("Unexpected Kokoro sample rate")
-        else:
-            audio = chunk.audio.cpu().numpy()
-        chunks.append(audio)
+    pipeline = load_voice()
+    chunks = [chunk.audio.cpu().numpy() for chunk in pipeline(text, voice=VOICE)]
     samples = np.concatenate(chunks)
     if not samples.size:
         raise ValueError("Kokoro returned no samples")

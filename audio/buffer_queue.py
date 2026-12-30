@@ -37,6 +37,7 @@ class BufferQueue:
         self.sentences = []
         self.start_page = None
         self.failed = set()
+        self.generation = 0
 
     def path(self, job):
         doc_id, seq = job
@@ -54,6 +55,7 @@ class BufferQueue:
         }
 
     async def seek(self, doc_id: str, seq: int) -> None:
+        self.generation += 1
         self.pending.clear()
         self.failed.clear()
         for job in list(self.waiters):
@@ -73,12 +75,15 @@ class BufferQueue:
             self.worker = asyncio.create_task(self.run())
 
     async def get_audio(self, doc_id: str, seq: int) -> Path | None:
+        generation = self.generation
         job = (doc_id, seq)
         text = await asyncio.to_thread(self.db.speech, doc_id, seq)
         if not text:
             return None
         if await asyncio.to_thread(self.path(job).is_file):
             return self.path(job)
+        if generation != self.generation:
+            return None
         if job in self.failed:
             raise TTSError()
         if job not in self.waiters:
@@ -87,10 +92,7 @@ class BufferQueue:
             self.pending[job] = text
             self.pending.move_to_end(job, last=False)
             self.start()
-        result = await asyncio.shield(self.waiters[job])
-        if result is None:
-            raise TTSError()
-        return result
+        return await asyncio.shield(self.waiters[job])
 
     def store(self, job, data):
         path = self.path(job)
@@ -117,10 +119,12 @@ class BufferQueue:
                     break
                 except Exception:
                     logging.getLogger(__name__).exception("Audio generation failed")
+            waiter = self.waiters.pop(self.active, None)
             if result is None:
                 self.failed.add(self.active)
-            waiter = self.waiters.pop(self.active, None)
-            if waiter:
+                if waiter:
+                    waiter.set_exception(TTSError())
+            elif waiter:
                 waiter.set_result(result)
             self.active = None
 

@@ -64,7 +64,11 @@ def create_app(
         raise ValueError("Choose a data directory outside the repository")
     db = Database(Path(data_dir) / "compiler.db")
     cache = Path(data_dir) / "audio"
-    queue = BufferQueue(synth, db, cache / "fake" if synth is fake_synthesize else cache)
+    if synth is synthesize:
+        cache = cache / "kokoro"
+    elif synth is fake_synthesize:
+        cache = cache / "fake"
+    queue = BufferQueue(synth, db, cache)
     session = None
     playback_lock = asyncio.Lock()
 
