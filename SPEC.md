@@ -459,3 +459,5 @@ Items 1–4 are approved. The rest are working assumptions.
 2. `seek` saves the resume position. A `played` request updates it only if its epoch is current. Older ones are still logged and count as heard.
 3. URL imports block any address that is not globally routable, and multicast.
 4. The test page is served at `GET /ui/dev.html`.
+5. A PDF block that sits entirely above an earlier block, and overlaps it horizontally, is read before it. Columns side by side keep their order.
+6. A top or bottom 8% line repeating (digits masked) on at least 3 pages is a running header or footer and is removed.
