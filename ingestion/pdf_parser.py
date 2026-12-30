@@ -13,6 +13,31 @@ from storage.models import Block, ParsedDoc, RawHeading
 PDF_LOCK = Lock()
 
 
+def reading_order(blocks):
+    boxes = [block["bbox"] for block in blocks]
+    emitted = set()
+
+    def above(index):
+        left, top, right, _ = boxes[index]
+        for i, (x0, y0, x1, y1) in enumerate(boxes):
+            if i not in emitted and y0 < y1 <= top and max(x0, left) < min(x1, right):
+                yield i
+
+    for index in range(len(blocks)):
+        if index in emitted:
+            continue
+        stack = [(index, above(index))]
+        while stack:
+            current, predecessors = stack[-1]
+            earlier = next(predecessors, None)
+            if earlier is None:
+                stack.pop()
+                emitted.add(current)
+                yield blocks[current]
+            else:
+                stack.append((earlier, above(earlier)))
+
+
 def extract(pdf):
     labels = {}
     paragraphs = []
@@ -22,7 +47,7 @@ def extract(pdf):
         labels[number] = page.get_label() or str(number)
         edge_lines = set()
         flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
-        for item in page.get_text("dict", flags=flags)["blocks"]:
+        for item in reading_order(page.get_text("dict", flags=flags)["blocks"]):
             lines = []
             for line in item.get("lines", []):
                 spans = line["spans"]
@@ -33,7 +58,7 @@ def extract(pdf):
                 sizes.append(font["size"])
                 y = (line["bbox"][1] + line["bbox"][3]) / (2 * page.rect.height)
                 key = None
-                if y < 0.08 or y > 0.92:
+                if y <= 0.08 or y >= 0.92:
                     key = re.sub(r"\d+", "#", text)
                     edge_lines.add(key)
                 lines.append((text, key, font["size"], font["flags"]))
@@ -46,7 +71,7 @@ def extract(pdf):
         pending = []
         kind = None
         for text, key, size, style in lines:
-            if key and repeats[key] >= max(3, len(labels) / 2):
+            if key and repeats[key] >= 3:
                 continue
             next_kind = "para"
             if not toc and (size >= threshold or (style & 16 and len(text) < 80)):

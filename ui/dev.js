@@ -4,6 +4,7 @@ const player = new Audio()
 const article = byId("text")
 const pages = byId("pages")
 const play = byId("play")
+const nav = document.querySelector("nav")
 let doc, base, seq, epoch, page, clip, selected
 let generation = 0
 let playing = false
@@ -78,7 +79,7 @@ async function highlight(token) {
   const span = article.querySelector('[data-seq="' + seq + '"]')
   span.setAttribute("aria-current", "true")
   const bounds = span.getBoundingClientRect()
-  if (bounds.top < 140 || bounds.bottom > innerHeight) span.scrollIntoView({block: "center"})
+  if (bounds.top < nav.getBoundingClientRect().bottom || bounds.bottom > innerHeight) span.scrollIntoView({block: "center"})
   byId("heading").disabled = !doc.headings.some(h => h.start_seq > seq)
   return true
 }
@@ -175,6 +176,8 @@ async function openDocument(id) {
     pages.add(option)
   }
   page = null
+  byId("title").hidden = false
+  byId("controls").hidden = false
   byId("reader").hidden = false
   await jump(doc.resume_seq, false)
 }

@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 import httpx
 
-from config import FETCH_TIMEOUT_S, MAX_FETCH_BYTES, MAX_REDIRECTS
+from config import FETCH_TIMEOUT_S, FETCH_USER_AGENT, MAX_FETCH_BYTES, MAX_REDIRECTS
 from ingestion.errors import IngestError
 
 
@@ -59,7 +59,11 @@ def fetch_url(
                 client.stream(
                     "GET",
                     pinned,
-                    headers={"Host": target.netloc.decode("ascii"), "Accept-Encoding": "identity"},
+                    headers={
+                        "Host": target.netloc.decode("ascii"),
+                        "Accept-Encoding": "identity",
+                        "User-Agent": FETCH_USER_AGENT,
+                    },
                     extensions={"sni_hostname": target.raw_host.decode("ascii")},
                 ) as response,
             ):
