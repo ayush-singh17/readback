@@ -469,3 +469,7 @@ Items 1–4 are approved. The rest are working assumptions.
 12. A line in the body font is never a figure caption.
 13. If a figure and its caption interrupt an unfinished body sentence, on the same page or across a page break, the whole sentence is read first, then the caption, then the rest of the text. All caption lines are read, split into sentences at full stops and never treated as a heading.
 14. Text on the same row as a "Figure" number label belongs to that caption, however the PDF stores it. The caption is read left to right, starting with the label.
+15. v0.2 starts now: batches, LLM passes, the export route, and criteria 13–20 and 30–33.
+16. run_pending and merge_flags live in synthesis/batch_scheduler.py and the output schemas in synthesis/schemas.py. synthesis/llm_client.py defines make_ollama_llm, LLMError and ContextOverflow(LLMError). Context overflow raises ContextOverflow and gets 1 attempt.
+17. run_pending resumes pending batches before claiming new pages.
+18. Exports show page references as "p. <label>".
