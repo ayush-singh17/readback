@@ -14,6 +14,7 @@ from ingestion.segmenter import BULLET, LIST_MARKER
 from storage.models import Block, ParsedDoc, RawHeading
 
 PDF_LOCK = Lock()
+FIGURE = re.compile(r"^Figure\s*\d+", re.IGNORECASE)
 ROMAN = re.compile(r"M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})")
 
 
@@ -45,10 +46,25 @@ def reading_order(blocks):
 @dataclass(frozen=True, slots=True)
 class TextLine:
     text: str
+    font: str
     size: float
     style: int
     edge_key: str | None
     bullet: bool
+    box: pymupdf.Rect
+    block: int
+
+    @property
+    def center(self):
+        return (self.box.y0 + self.box.y1) / 2
+
+    def continues_item(self, first, previous):
+        return (
+            self.size == first.size
+            and 0 <= self.box.x0 - first.box.x0 <= 3 * first.size
+            and self.center > previous.center
+            and self.box.y0 - previous.box.y1 < previous.box.height
+        )
 
 
 def is_page_number(text):
@@ -56,8 +72,8 @@ def is_page_number(text):
     return value.isdecimal() or bool(value and ROMAN.fullmatch(value))
 
 
-def filled_bullets(page):
-    for path in page.get_drawings():
+def filled_bullets(drawings):
+    for path in drawings:
         if path.get("fill") is None or not path.get("fill_opacity", 1):
             continue
         rect = path["rect"]
@@ -72,20 +88,21 @@ def has_bullet_left(box, shapes):
     )
 
 
-def page_paragraphs(page, repeats):
+def page_lines(page, drawings, repeats, fonts):
     flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
-    shapes = list(filled_bullets(page))
+    shapes = list(filled_bullets(drawings))
     height = page.cropbox.height
     edge_lines = set()
     numbered_rows = []
-    paragraphs = []
-    for item in reading_order(page.get_text("dict", flags=flags)["blocks"]):
-        lines = []
+    lines = []
+    for index, item in enumerate(reading_order(page.get_text("dict", flags=flags)["blocks"])):
         for line in item.get("lines", []):
             spans = line["spans"]
             text = "".join(span["text"] for span in spans).strip()
             if not text:
                 continue
+            for span in spans:
+                fonts[span["font"], span["size"]] += len(span["text"].strip())
             font = max(spans, key=lambda span: len(span["text"]))
             box = pymupdf.Rect(line["bbox"])
             center = (box.y0 + box.y1) / 2
@@ -98,48 +115,87 @@ def page_paragraphs(page, repeats):
             if margin and is_page_number(text):
                 numbered_rows.append((center, box.height))
             bullet = bool(BULLET.match(text)) or has_bullet_left(box, shapes)
-            content = TextLine(text, font["size"], font["flags"], key, bullet)
-            lines.append((content, center, box.height, margin))
-        paragraphs.append(lines)
+            content = TextLine(text, font["font"], font["size"], font["flags"], key, bullet, box, index)
+            lines.append((content, margin))
     repeats.update(edge_lines)
-    for lines in paragraphs:
-        kept = []
-        for content, center, line_height, margin in lines:
-            if margin and any(abs(center - y) <= max(line_height, h) / 2 for y, h in numbered_rows):
-                continue
-            kept.append(content)
-        if kept:
-            yield kept
+    for line, margin in lines:
+        if margin and any(abs(line.center - y) <= max(line.box.height, h) / 2 for y, h in numbered_rows):
+            continue
+        yield line
+
+
+def without_figure_labels(lines, graphics, body_font):
+    if not graphics:
+        return lines
+    regions = []
+    for caption in lines:
+        if not FIGURE.match(caption.text):
+            continue
+        bottom = caption.box.y0
+        top = max(
+            (line.box.y1 for line in lines if (line.font, line.size) == body_font and line.box.y1 <= bottom),
+            default=0,
+        )
+        if any(y0 < bottom and y1 > top for y0, y1 in graphics):
+            regions.append((top, bottom))
+    return [
+        line
+        for line in lines
+        if FIGURE.match(line.text) or not any(top < line.center < bottom for top, bottom in regions)
+    ]
+
+
+def page_blocks(number, lines, threshold):
+    groups = []
+    item = previous = None
+    for line in lines:
+        marker = bool(LIST_MARKER.match(line.text))
+        if item and not line.bullet and not marker and line.continues_item(item, previous):
+            groups[-1][1].append(line.text)
+            previous = line
+            continue
+        if line.bullet:
+            kind = "para"
+        elif line.size >= threshold or (line.style & pymupdf.TEXT_FONT_BOLD and len(line.text) < 80):
+            kind = "heading"
+        elif line.style & pymupdf.TEXT_FONT_MONOSPACED and not FIGURE.match(line.text):
+            kind = "code"
+        else:
+            kind = "para"
+        starts_item = line.bullet or (kind == "para" and marker)
+        group = (kind, line.size if kind == "heading" else line.block)
+        if not groups or groups[-1][0] != group or starts_item or item:
+            groups.append((group, [], starts_item))
+        groups[-1][1].append(line.text)
+        item = line if starts_item else None
+        previous = line
+    return [make_block(number, kind, texts, is_item) for (kind, _), texts, is_item in groups]
 
 
 def extract(pdf):
     labels = {}
-    paragraphs = []
+    pages = []
     repeats = Counter()
+    fonts = Counter()
     sizes = []
     for number, page in enumerate(pdf, 1):
         labels[number] = page.get_label() or str(number)
-        for lines in page_paragraphs(page, repeats):
-            sizes.extend(line.size for line in lines)
-            paragraphs.append((number, lines))
+        drawings = page.get_drawings()
+        lines = list(page_lines(page, drawings, repeats, fonts))
+        graphics = []
+        if any(FIGURE.match(line.text) for line in lines):
+            graphics = [(path["rect"].y0, path["rect"].y1) for path in drawings]
+            graphics.extend((image["bbox"][1], image["bbox"][3]) for image in page.get_image_info())
+        pages.append((lines, graphics))
+        sizes.extend(line.size for line in lines)
     toc = [RawHeading(*row) for row in pdf.get_toc() if 1 <= row[2] <= len(pdf)]
     threshold = median(sizes) * 1.15 if sizes else 0
-    groups = []
-    for index, (number, lines) in enumerate(paragraphs):
-        for line in lines:
-            if line.edge_key and repeats[line.edge_key] >= 3:
-                continue
-            if line.bullet:
-                group = (number, "para", index)
-            elif line.size >= threshold or (line.style & pymupdf.TEXT_FONT_BOLD and len(line.text) < 80):
-                group = (number, "heading", line.size)
-            else:
-                group = (number, "code" if line.style & pymupdf.TEXT_FONT_MONOSPACED else "para", index)
-            starts_item = line.bullet or (group[1] == "para" and bool(LIST_MARKER.match(line.text)))
-            if not groups or groups[-1][0] != group or starts_item:
-                groups.append((group, [], starts_item))
-            groups[-1][1].append(line.text)
-    blocks = [make_block(page, kind, lines, is_item) for (page, kind, _), lines, is_item in groups]
+    body_font = max(fonts, key=fonts.get) if fonts else None
+    blocks = []
+    for number, (lines, graphics) in enumerate(pages, 1):
+        lines = [line for line in lines if not line.edge_key or repeats[line.edge_key] < 3]
+        lines = without_figure_labels(lines, graphics, body_font)
+        blocks.extend(page_blocks(number, lines, threshold))
     return labels, toc, blocks
 
 
