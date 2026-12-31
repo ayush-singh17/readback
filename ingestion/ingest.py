@@ -1,6 +1,7 @@
 import re
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import replace
 
 from ingestion.errors import IngestError
 from ingestion.fetcher import fetch_url, system_resolve
@@ -10,6 +11,14 @@ from ingestion.sanitizer import sanitize
 from ingestion.segmenter import split_sentences
 from ingestion.web_parser import parse_web
 from storage.models import Document, Heading, Sentence
+
+
+def continues_paragraph(parsed, body_page, previous, block, first):
+    if previous.kind != "para" or block.kind != "para":
+        return False
+    if block.page == previous.page:
+        return first[0].islower()
+    return parsed.source_type == "pdf" and block.page == previous.page + 1 and block.page != body_page
 
 
 def build_sentences(parsed, body_page):
@@ -22,33 +31,22 @@ def build_sentences(parsed, body_page):
         if not pieces:
             continue
         if (
-            parsed.source_type == "pdf"
-            and previous
-            and block.page != body_page
-            and previous.kind == block.kind == "para"
-            and block.page == previous.page + 1
-            and not re.search(r"""[.!?:]["'”’)\]]*$""", sentences[-1].raw_text)
+            previous
+            and continues_paragraph(parsed, body_page, previous, block, pieces[0])
+            and not re.search(r"""[.!?:…]["'”’)\]]*$""", sentences[-1].raw_text)
             and sentences[-1].tts_text
             and sanitize(pieces[0])
         ):
             last = sentences.pop()
+            if block.page == previous.page:
+                paragraph = last.paragraph
             prefix = last.raw_text
             if prefix.endswith("-") and pieces[0][0].islower():
                 prefix = prefix[:-1]
             else:
                 prefix += " "
             joined, *overflow = split_sentences(prefix + pieces.pop(0))
-            sentences.append(
-                Sentence(
-                    last.doc_id,
-                    last.seq,
-                    last.page,
-                    last.paragraph,
-                    last.page_kind,
-                    joined,
-                    sanitize(joined),
-                )
-            )
+            sentences.append(replace(last, raw_text=joined, tts_text=sanitize(joined)))
             pieces = overflow + pieces
         if block.kind == "heading":
             headings.append(Heading(block.level or 1, block.text, len(sentences)))

@@ -66,25 +66,19 @@ def extract(pdf):
         repeats.update(edge_lines)
     toc = [RawHeading(*row) for row in pdf.get_toc() if 1 <= row[2] <= len(pdf)]
     threshold = median(sizes) * 1.15 if sizes else 0
-    blocks = []
-    for number, lines in paragraphs:
-        pending = []
-        kind = None
+    groups = []
+    for index, (number, lines) in enumerate(paragraphs):
         for text, key, size, style in lines:
             if key and repeats[key] >= 3:
                 continue
-            next_kind = "para"
             if not toc and (size >= threshold or (style & 16 and len(text) < 80)):
-                next_kind = "heading"
-            elif style & 8:
-                next_kind = "code"
-            if pending and (kind != next_kind or kind == "heading"):
-                blocks.append(make_block(number, kind, pending))
-                pending = []
-            kind = next_kind
-            pending.append(text)
-        if pending:
-            blocks.append(make_block(number, kind, pending))
+                group = (number, "heading", size)
+            else:
+                group = (number, "code" if style & 8 else "para", index)
+            if not groups or groups[-1][0] != group:
+                groups.append((group, []))
+            groups[-1][1].append(text)
+    blocks = [make_block(page, kind, lines) for (page, kind, _), lines in groups]
     return labels, toc, blocks
 
 
@@ -92,6 +86,8 @@ def make_block(page, kind, lines):
     text = "\n".join(lines)
     if kind != "code":
         text = re.sub(r"(?<=\w)-\n(?=[a-z])", "", text)
+    if kind == "heading":
+        text = " ".join(text.split())
     return Block(page, kind, text, 1 if kind == "heading" else None)
 
 
