@@ -58,6 +58,9 @@ class TextLine:
     def center(self):
         return (self.box.y0 + self.box.y1) / 2
 
+    def is_figure_caption(self, body_font):
+        return (self.font, self.size) != body_font and bool(FIGURE.match(self.text))
+
     def continues_item(self, first, previous):
         return (
             self.size == first.size
@@ -129,7 +132,7 @@ def without_figure_labels(lines, graphics, body_font):
         return lines
     regions = []
     for caption in lines:
-        if not FIGURE.match(caption.text):
+        if not caption.is_figure_caption(body_font):
             continue
         bottom = caption.box.y0
         top = max(
@@ -141,11 +144,11 @@ def without_figure_labels(lines, graphics, body_font):
     return [
         line
         for line in lines
-        if FIGURE.match(line.text) or not any(top < line.center < bottom for top, bottom in regions)
+        if line.is_figure_caption(body_font) or not any(top < line.center < bottom for top, bottom in regions)
     ]
 
 
-def page_blocks(number, lines, threshold):
+def page_blocks(number, lines, threshold, body_font):
     groups = []
     item = previous = None
     for line in lines:
@@ -158,7 +161,7 @@ def page_blocks(number, lines, threshold):
             kind = "para"
         elif line.size >= threshold or (line.style & pymupdf.TEXT_FONT_BOLD and len(line.text) < 80):
             kind = "heading"
-        elif line.style & pymupdf.TEXT_FONT_MONOSPACED and not FIGURE.match(line.text):
+        elif line.style & pymupdf.TEXT_FONT_MONOSPACED and not line.is_figure_caption(body_font):
             kind = "code"
         else:
             kind = "para"
@@ -195,7 +198,7 @@ def extract(pdf):
     for number, (lines, graphics) in enumerate(pages, 1):
         lines = [line for line in lines if not line.edge_key or repeats[line.edge_key] < 3]
         lines = without_figure_labels(lines, graphics, body_font)
-        blocks.extend(page_blocks(number, lines, threshold))
+        blocks.extend(page_blocks(number, lines, threshold, body_font))
     return labels, toc, blocks
 
 
