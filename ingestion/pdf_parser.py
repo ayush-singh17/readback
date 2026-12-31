@@ -2,7 +2,7 @@ import hashlib
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import median
 from threading import Lock
 
@@ -60,6 +60,18 @@ class TextLine:
 
     def is_figure_caption(self, body_font):
         return (self.font, self.size) != body_font and bool(FIGURE.match(self.text))
+
+    def continues_caption(self, previous, body_font):
+        return (
+            (self.font, self.size) != body_font
+            and not self.is_figure_caption(body_font)
+            and not self.bullet
+            and (self.block == previous.block or self.size == previous.size)
+            and self.center > previous.center
+            and self.box.y0 - previous.box.y1 < previous.box.height
+            and self.box.x0 < previous.box.x1
+            and previous.box.x0 < self.box.x1
+        )
 
     def continues_item(self, first, previous):
         return (
@@ -127,6 +139,22 @@ def page_lines(page, drawings, repeats, fonts):
         yield line
 
 
+def join_caption_lines(lines, body_font):
+    result = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        if line.is_figure_caption(body_font):
+            texts = [line.text]
+            while i < len(lines) and lines[i].continues_caption(lines[i - 1], body_font):
+                texts.append(lines[i].text)
+                i += 1
+            line = replace(line, text="\n".join(texts))
+        result.append(line)
+    return result
+
+
 def without_figure_labels(lines, graphics, body_font):
     if not graphics:
         return lines
@@ -152,6 +180,11 @@ def page_blocks(number, lines, threshold, body_font):
     groups = []
     item = previous = None
     for line in lines:
+        if line.is_figure_caption(body_font):
+            groups.append((("caption", line.block), [line.text], False))
+            item = None
+            previous = line
+            continue
         marker = bool(LIST_MARKER.match(line.text))
         if item and not line.bullet and not marker and line.continues_item(item, previous):
             groups[-1][1].append(line.text)
@@ -161,7 +194,7 @@ def page_blocks(number, lines, threshold, body_font):
             kind = "para"
         elif line.size >= threshold or (line.style & pymupdf.TEXT_FONT_BOLD and len(line.text) < 80):
             kind = "heading"
-        elif line.style & pymupdf.TEXT_FONT_MONOSPACED and not line.is_figure_caption(body_font):
+        elif line.style & pymupdf.TEXT_FONT_MONOSPACED:
             kind = "code"
         else:
             kind = "para"
@@ -197,6 +230,7 @@ def extract(pdf):
     blocks = []
     for number, (lines, graphics) in enumerate(pages, 1):
         lines = [line for line in lines if not line.edge_key or repeats[line.edge_key] < 3]
+        lines = join_caption_lines(lines, body_font)
         lines = without_figure_labels(lines, graphics, body_font)
         blocks.extend(page_blocks(number, lines, threshold, body_font))
     return labels, toc, blocks
@@ -206,6 +240,8 @@ def make_block(page, kind, lines, is_item):
     text = "\n".join(lines)
     if kind != "code":
         text = re.sub(r"(?<=\w)-\n(?=[a-z])", "", text)
+    if kind == "caption":
+        return Block(page, "para", text, is_caption=True)
     if kind == "heading":
         text = " ".join(text.split())
     return Block(page, kind, text, 1 if kind == "heading" else None, is_list_item=is_item)

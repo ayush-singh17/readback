@@ -25,11 +25,35 @@ def continues_paragraph(parsed, body_page, previous, block, first):
 def build_sentences(parsed, body_page):
     sentences = []
     headings = []
+    captions = []
+
+    def append_sentences(block, paragraph, pieces):
+        kind = "front_matter" if block.page < body_page else "body"
+        for raw in pieces:
+            sentences.append(
+                Sentence(
+                    parsed.content_hash,
+                    len(sentences),
+                    block.page,
+                    paragraph,
+                    kind,
+                    raw,
+                    sanitize(raw, is_code=block.kind == "code"),
+                )
+            )
+
+    def flush_captions():
+        for caption, paragraph, pieces in captions:
+            append_sentences(caption, paragraph, pieces)
+        captions.clear()
+
     previous = None
     for paragraph, block in enumerate(parsed.blocks):
-        code = block.kind == "code"
         pieces = split_sentences(block.text) if block.kind == "para" else [block.text]
         if not pieces:
+            continue
+        if block.is_caption:
+            captions.append((block, paragraph, pieces))
             continue
         if (
             previous
@@ -39,7 +63,7 @@ def build_sentences(parsed, body_page):
             and sanitize(pieces[0])
         ):
             last = sentences.pop()
-            if block.page == previous.page:
+            if block.page == previous.page and not captions:
                 paragraph = last.paragraph
             prefix = last.raw_text
             if prefix.endswith("-") and pieces[0][0].islower():
@@ -49,22 +73,14 @@ def build_sentences(parsed, body_page):
             joined, *overflow = split_sentences(prefix + pieces.pop(0))
             sentences.append(replace(last, raw_text=joined, tts_text=sanitize(joined)))
             pieces = overflow + pieces
+        previous = block
+        if not pieces:
+            continue
+        flush_captions()
         if block.kind == "heading":
             headings.append(Heading(block.level or 1, block.text, len(sentences)))
-        for raw in pieces:
-            kind = "front_matter" if block.page < body_page else "body"
-            sentences.append(
-                Sentence(
-                    parsed.content_hash,
-                    len(sentences),
-                    block.page,
-                    paragraph,
-                    kind,
-                    raw,
-                    sanitize(raw, is_code=code),
-                )
-            )
-        previous = block
+        append_sentences(block, paragraph, pieces)
+    flush_captions()
     if parsed.toc:
         detected = {heading.start_seq: i for i, heading in enumerate(headings)}
         pages = defaultdict(list)

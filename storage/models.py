@@ -13,6 +13,7 @@ class Block:
     text: str
     level: int | None = None
     is_list_item: bool = False
+    is_caption: bool = False
 
 
 @dataclass(frozen=True)
