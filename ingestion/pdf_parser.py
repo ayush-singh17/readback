@@ -8,6 +8,7 @@ import pymupdf
 
 from config import MIN_PDF_WORDS
 from ingestion.errors import IngestError
+from ingestion.segmenter import LIST_MARKER
 from storage.models import Block, ParsedDoc, RawHeading
 
 PDF_LOCK = Lock()
@@ -71,11 +72,12 @@ def extract(pdf):
         for text, key, size, style in lines:
             if key and repeats[key] >= 3:
                 continue
-            if not toc and (size >= threshold or (style & 16 and len(text) < 80)):
+            if size >= threshold or (style & pymupdf.TEXT_FONT_BOLD and len(text) < 80):
                 group = (number, "heading", size)
             else:
-                group = (number, "code" if style & 8 else "para", index)
-            if not groups or groups[-1][0] != group:
+                group = (number, "code" if style & pymupdf.TEXT_FONT_MONOSPACED else "para", index)
+            starts_item = group[1] == "para" and LIST_MARKER.match(text)
+            if not groups or groups[-1][0] != group or starts_item:
                 groups.append((group, []))
             groups[-1][1].append(text)
     blocks = [make_block(page, kind, lines) for (page, kind, _), lines in groups]

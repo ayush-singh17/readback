@@ -1,4 +1,3 @@
-import re
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import replace
@@ -8,7 +7,7 @@ from ingestion.fetcher import fetch_url, system_resolve
 from ingestion.front_matter_detector import detect_front_matter
 from ingestion.pdf_parser import parse_pdf
 from ingestion.sanitizer import sanitize
-from ingestion.segmenter import split_sentences
+from ingestion.segmenter import LIST_MARKER, ends_sentence, split_sentences
 from ingestion.web_parser import parse_web
 from storage.models import Document, Heading, Sentence
 
@@ -16,9 +15,11 @@ from storage.models import Document, Heading, Sentence
 def continues_paragraph(parsed, body_page, previous, block, first):
     if previous.kind != "para" or block.kind != "para":
         return False
-    if block.page == previous.page:
-        return first[0].islower()
-    return parsed.source_type == "pdf" and block.page == previous.page + 1 and block.page != body_page
+    if LIST_MARKER.match(first):
+        return False
+    if parsed.source_type != "pdf":
+        return block.page == previous.page and first[0].islower()
+    return block.page == previous.page or (block.page == previous.page + 1 and block.page != body_page)
 
 
 def build_sentences(parsed, body_page):
@@ -27,13 +28,13 @@ def build_sentences(parsed, body_page):
     previous = None
     for paragraph, block in enumerate(parsed.blocks):
         code = block.kind == "code"
-        pieces = [block.text] if code else split_sentences(block.text)
+        pieces = split_sentences(block.text) if block.kind == "para" else [block.text]
         if not pieces:
             continue
         if (
             previous
             and continues_paragraph(parsed, body_page, previous, block, pieces[0])
-            and not re.search(r"""[.!?:…]["'”’)\]]*$""", sentences[-1].raw_text)
+            and not ends_sentence(sentences[-1].raw_text)
             and sentences[-1].tts_text
             and sanitize(pieces[0])
         ):
@@ -65,6 +66,7 @@ def build_sentences(parsed, body_page):
             )
         previous = block
     if parsed.toc:
+        detected = {heading.start_seq: i for i, heading in enumerate(headings)}
         pages = defaultdict(list)
         for sentence in sentences:
             pages[sentence.page].append(sentence)
@@ -72,8 +74,13 @@ def build_sentences(parsed, body_page):
             page = pages[entry.page]
             if page:
                 title = entry.title.strip().casefold()
-                seq = next((s.seq for s in page if title in s.raw_text.casefold()), page[0].seq)
-                headings.append(Heading(entry.level, entry.title, seq))
+                match = next((s for s in page if title in s.raw_text.casefold()), None)
+                if match and match.seq in detected:
+                    index = detected[match.seq]
+                    headings[index] = replace(headings[index], level=entry.level)
+                else:
+                    headings.append(Heading(entry.level, entry.title, (match or page[0]).seq))
+        headings.sort(key=lambda heading: heading.start_seq)
     return sentences, headings
 
 

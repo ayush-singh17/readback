@@ -3,7 +3,19 @@ import re
 from config import MAX_SENTENCE_CHARS
 
 BOUNDARY = re.compile(r"""[.!?]+["'”’)\]]*(?=\s|$)""")
-ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|fig|mr|mrs|ms|dr|prof|vs|[a-z])\.$", re.IGNORECASE)
+ABBREVIATION = re.compile(
+    r"\b(?:e\.g|i\.e|figs?|eqs?|refs?|mr|mrs|ms|dr|prof|sr|jr|vs|etc|[a-z])\.$", re.IGNORECASE
+)
+LIST_MARKER = re.compile(r"^(?:[•·‣⁃▪▫◦●○■]|(?:[-–—*]|\(\d+\)|\d+[.)])(?=\s|$))")
+
+
+def ends_sentence(text: str) -> bool:
+    tail = text.rstrip("\"'”’)]")
+    return (
+        tail.endswith((".", "?", "!"))
+        and not ABBREVIATION.search(tail)
+        and not LIST_MARKER.fullmatch(text)
+    )
 
 
 def split_sentences(paragraph: str) -> list[str]:
@@ -11,9 +23,10 @@ def split_sentences(paragraph: str) -> list[str]:
     start = 0
     result = []
     for match in BOUNDARY.finditer(text):
-        if match.group() == "." and ABBREVIATION.search(text[max(start, match.end() - 8) : match.end()]):
+        fragment = text[start : match.end()].strip()
+        if not ends_sentence(fragment):
             continue
-        result.extend(limit_length(text[start : match.end()].strip()))
+        result.extend(limit_length(fragment))
         start = match.end()
     result.extend(limit_length(text[start:].strip()))
     return result
