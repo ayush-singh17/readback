@@ -18,6 +18,10 @@ FIGURE = re.compile(r"^Figure\s*\d+", re.IGNORECASE)
 ROMAN = re.compile(r"M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})")
 
 
+def starts_figure_label(text):
+    return text.casefold() == "figure" or bool(FIGURE.match(text))
+
+
 def reading_order(blocks):
     boxes = [block["bbox"] for block in blocks]
     emitted = set()
@@ -53,6 +57,7 @@ class TextLine:
     bullet: bool
     box: pymupdf.Rect
     block: int
+    row_sizes: tuple[float, ...] = ()
 
     @property
     def center(self):
@@ -66,7 +71,9 @@ class TextLine:
             (self.font, self.size) != body_font
             and not self.is_figure_caption(body_font)
             and not self.bullet
-            and (self.block == previous.block or self.size == previous.size)
+            and (
+                self.block == previous.block or self.size == previous.size or self.size in previous.row_sizes
+            )
             and self.center > previous.center
             and self.box.y0 - previous.box.y1 < previous.box.height
             and self.box.x0 < previous.box.x1
@@ -118,7 +125,10 @@ def page_lines(page, drawings, repeats, fonts):
                 continue
             for span in spans:
                 fonts[span["font"], span["size"]] += len(span["text"].strip())
-            font = max(spans, key=lambda span: len(span["text"]))
+            if starts_figure_label(text):
+                font = next(span for span in spans if span["text"].strip())
+            else:
+                font = max(spans, key=lambda span: len(span["text"]))
             box = pymupdf.Rect(line["bbox"])
             center = (box.y0 + box.y1) / 2
             distance = min(center, height - center) / height
@@ -137,6 +147,36 @@ def page_lines(page, drawings, repeats, fonts):
         if margin and any(abs(line.center - y) <= max(line.box.height, h) / 2 for y, h in numbered_rows):
             continue
         yield line
+
+
+def join_caption_rows(lines, body_font):
+    rows = list(lines)
+    for index, label in enumerate(lines):
+        if (label.font, label.size) == body_font or not starts_figure_label(label.text):
+            continue
+        row = [
+            i
+            for i, line in enumerate(lines)
+            if line.box.x0 > label.box.x0
+            and abs(line.center - label.center) <= max(line.box.height, label.box.height) / 2
+        ]
+        parts = [index]
+        for i in sorted(row, key=lambda i: lines[i].box.x0):
+            if lines[i].is_figure_caption(body_font):
+                break
+            parts.append(i)
+        if len(parts) == 1:
+            continue
+        text = " ".join(lines[i].text for i in parts)
+        if not FIGURE.match(text):
+            continue
+        box = pymupdf.Rect(label.box)
+        for i in parts:
+            box |= lines[i].box
+            rows[i] = None
+        sizes = tuple(lines[i].size for i in parts[1:])
+        rows[min(parts)] = replace(label, text=text, box=box, row_sizes=sizes)
+    return [line for line in rows if line is not None]
 
 
 def join_caption_lines(lines, body_font):
@@ -219,7 +259,7 @@ def extract(pdf):
         drawings = page.get_drawings()
         lines = list(page_lines(page, drawings, repeats, fonts))
         graphics = []
-        if any(FIGURE.match(line.text) for line in lines):
+        if any(starts_figure_label(line.text) for line in lines):
             graphics = [(path["rect"].y0, path["rect"].y1) for path in drawings]
             graphics.extend((image["bbox"][1], image["bbox"][3]) for image in page.get_image_info())
         pages.append((lines, graphics))
@@ -230,6 +270,7 @@ def extract(pdf):
     blocks = []
     for number, (lines, graphics) in enumerate(pages, 1):
         lines = [line for line in lines if not line.edge_key or repeats[line.edge_key] < 3]
+        lines = join_caption_rows(lines, body_font)
         lines = join_caption_lines(lines, body_font)
         lines = without_figure_labels(lines, graphics, body_font)
         blocks.extend(page_blocks(number, lines, threshold, body_font))
