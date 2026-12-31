@@ -473,3 +473,5 @@ Items 1–4 are approved. The rest are working assumptions.
 16. run_pending and merge_flags live in synthesis/batch_scheduler.py and the output schemas in synthesis/schemas.py. synthesis/llm_client.py defines make_ollama_llm, LLMError and ContextOverflow(LLMError). Context overflow raises ContextOverflow and gets 1 attempt.
 17. run_pending resumes pending batches before claiming new pages.
 18. Exports show page references as "p. <label>".
+19. An example or context that only repeats the quote, or part of it, is left out.
+20. Each takeaway explains the flagged text in plain words in 2 to 4 sentences, using only the supplied text.
