@@ -12,6 +12,7 @@ class Block:
     kind: Literal["heading", "para", "code"]
     text: str
     level: int | None = None
+    is_list_item: bool = False
 
 
 @dataclass(frozen=True)

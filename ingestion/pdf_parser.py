@@ -1,17 +1,20 @@
 import hashlib
 import re
+import unicodedata
 from collections import Counter
+from dataclasses import dataclass
 from statistics import median
 from threading import Lock
 
 import pymupdf
 
-from config import MIN_PDF_WORDS
+from config import MAX_BULLET_PT, MIN_PDF_WORDS, PDF_NUMBER_MARGIN, PDF_RUNNING_MARGIN
 from ingestion.errors import IngestError
-from ingestion.segmenter import LIST_MARKER
+from ingestion.segmenter import BULLET, LIST_MARKER
 from storage.models import Block, ParsedDoc, RawHeading
 
 PDF_LOCK = Lock()
+ROMAN = re.compile(r"M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})")
 
 
 def reading_order(blocks):
@@ -39,6 +42,76 @@ def reading_order(blocks):
                 stack.append((earlier, above(earlier)))
 
 
+@dataclass(frozen=True, slots=True)
+class TextLine:
+    text: str
+    size: float
+    style: int
+    edge_key: str | None
+    bullet: bool
+
+
+def is_page_number(text):
+    value = unicodedata.normalize("NFKC", text).upper()
+    return value.isdecimal() or bool(value and ROMAN.fullmatch(value))
+
+
+def filled_bullets(page):
+    for path in page.get_drawings():
+        if path.get("fill") is None or not path.get("fill_opacity", 1):
+            continue
+        rect = path["rect"]
+        if 0 < rect.width <= MAX_BULLET_PT and 0 < rect.height <= MAX_BULLET_PT:
+            yield rect
+
+
+def has_bullet_left(box, shapes):
+    return any(
+        0 <= box.x0 - shape.x1 <= box.height and box.y0 <= (shape.y0 + shape.y1) / 2 <= box.y1
+        for shape in shapes
+    )
+
+
+def page_paragraphs(page, repeats):
+    flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+    shapes = list(filled_bullets(page))
+    height = page.cropbox.height
+    edge_lines = set()
+    numbered_rows = []
+    paragraphs = []
+    for item in reading_order(page.get_text("dict", flags=flags)["blocks"]):
+        lines = []
+        for line in item.get("lines", []):
+            spans = line["spans"]
+            text = "".join(span["text"] for span in spans).strip()
+            if not text:
+                continue
+            font = max(spans, key=lambda span: len(span["text"]))
+            box = pymupdf.Rect(line["bbox"])
+            center = (box.y0 + box.y1) / 2
+            distance = min(center, height - center) / height
+            key = None
+            if distance <= PDF_RUNNING_MARGIN:
+                key = re.sub(r"\d+", "#", text)
+                edge_lines.add(key)
+            margin = distance <= PDF_NUMBER_MARGIN
+            if margin and is_page_number(text):
+                numbered_rows.append((center, box.height))
+            bullet = bool(BULLET.match(text)) or has_bullet_left(box, shapes)
+            content = TextLine(text, font["size"], font["flags"], key, bullet)
+            lines.append((content, center, box.height, margin))
+        paragraphs.append(lines)
+    repeats.update(edge_lines)
+    for lines in paragraphs:
+        kept = []
+        for content, center, line_height, margin in lines:
+            if margin and any(abs(center - y) <= max(line_height, h) / 2 for y, h in numbered_rows):
+                continue
+            kept.append(content)
+        if kept:
+            yield kept
+
+
 def extract(pdf):
     labels = {}
     paragraphs = []
@@ -46,51 +119,37 @@ def extract(pdf):
     sizes = []
     for number, page in enumerate(pdf, 1):
         labels[number] = page.get_label() or str(number)
-        edge_lines = set()
-        flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
-        for item in reading_order(page.get_text("dict", flags=flags)["blocks"]):
-            lines = []
-            for line in item.get("lines", []):
-                spans = line["spans"]
-                text = "".join(span["text"] for span in spans).strip()
-                if not text:
-                    continue
-                font = max(spans, key=lambda span: len(span["text"]))
-                sizes.append(font["size"])
-                y = (line["bbox"][1] + line["bbox"][3]) / (2 * page.rect.height)
-                key = None
-                if y <= 0.08 or y >= 0.92:
-                    key = re.sub(r"\d+", "#", text)
-                    edge_lines.add(key)
-                lines.append((text, key, font["size"], font["flags"]))
+        for lines in page_paragraphs(page, repeats):
+            sizes.extend(line.size for line in lines)
             paragraphs.append((number, lines))
-        repeats.update(edge_lines)
     toc = [RawHeading(*row) for row in pdf.get_toc() if 1 <= row[2] <= len(pdf)]
     threshold = median(sizes) * 1.15 if sizes else 0
     groups = []
     for index, (number, lines) in enumerate(paragraphs):
-        for text, key, size, style in lines:
-            if key and repeats[key] >= 3:
+        for line in lines:
+            if line.edge_key and repeats[line.edge_key] >= 3:
                 continue
-            if size >= threshold or (style & pymupdf.TEXT_FONT_BOLD and len(text) < 80):
-                group = (number, "heading", size)
+            if line.bullet:
+                group = (number, "para", index)
+            elif line.size >= threshold or (line.style & pymupdf.TEXT_FONT_BOLD and len(line.text) < 80):
+                group = (number, "heading", line.size)
             else:
-                group = (number, "code" if style & pymupdf.TEXT_FONT_MONOSPACED else "para", index)
-            starts_item = group[1] == "para" and LIST_MARKER.match(text)
+                group = (number, "code" if line.style & pymupdf.TEXT_FONT_MONOSPACED else "para", index)
+            starts_item = line.bullet or (group[1] == "para" and bool(LIST_MARKER.match(line.text)))
             if not groups or groups[-1][0] != group or starts_item:
-                groups.append((group, []))
-            groups[-1][1].append(text)
-    blocks = [make_block(page, kind, lines) for (page, kind, _), lines in groups]
+                groups.append((group, [], starts_item))
+            groups[-1][1].append(line.text)
+    blocks = [make_block(page, kind, lines, is_item) for (page, kind, _), lines, is_item in groups]
     return labels, toc, blocks
 
 
-def make_block(page, kind, lines):
+def make_block(page, kind, lines, is_item):
     text = "\n".join(lines)
     if kind != "code":
         text = re.sub(r"(?<=\w)-\n(?=[a-z])", "", text)
     if kind == "heading":
         text = " ".join(text.split())
-    return Block(page, kind, text, 1 if kind == "heading" else None)
+    return Block(page, kind, text, 1 if kind == "heading" else None, is_list_item=is_item)
 
 
 def parse_pdf(data: bytes) -> ParsedDoc:

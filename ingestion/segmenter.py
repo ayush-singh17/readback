@@ -6,7 +6,12 @@ BOUNDARY = re.compile(r"""[.!?]+["'”’)\]]*(?=\s|$)""")
 ABBREVIATION = re.compile(
     r"\b(?:e\.g|i\.e|figs?|eqs?|refs?|mr|mrs|ms|dr|prof|sr|jr|vs|etc|[a-z])\.$", re.IGNORECASE
 )
-LIST_MARKER = re.compile(r"^(?:[•·‣⁃▪▫◦●○■]|(?:[-–—*]|\(\d+\)|\d+[.)])(?=\s|$))")
+BULLET_SYMBOL = (
+    r"[•·‣⁃⁌⁍∙◦●○◉◘■□▪▫◆◇❖►▸▶‧⦿⦾➔➢➤→✓✔★☆"
+    r"\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd]"
+)
+BULLET = re.compile(rf"^(?:{BULLET_SYMBOL}|[-–—*](?=\s|$))")
+LIST_MARKER = re.compile(rf"{BULLET.pattern}|^(?:\(\d+\)|\d+[.)])(?=\s|$)")
 
 
 def ends_sentence(text: str) -> bool:

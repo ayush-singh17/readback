@@ -15,7 +15,7 @@ from storage.models import Document, Heading, Sentence
 def continues_paragraph(parsed, body_page, previous, block, first):
     if previous.kind != "para" or block.kind != "para":
         return False
-    if LIST_MARKER.match(first):
+    if previous.is_list_item or block.is_list_item or LIST_MARKER.match(first):
         return False
     if parsed.source_type != "pdf":
         return block.page == previous.page and first[0].islower()
