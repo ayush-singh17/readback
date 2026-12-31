@@ -468,3 +468,4 @@ Items 1–4 are approved. The rest are working assumptions.
 11. On a page with a caption line starting "Figure" and a number, text between the caption and the last body-font line above it is not read if that area contains drawings or images. The caption is read. Body font means the most common font and size in the document.
 12. A line in the body font is never a figure caption.
 13. If a figure and its caption interrupt an unfinished body sentence, on the same page or across a page break, the whole sentence is read first, then the caption, then the rest of the text. All caption lines are read, split into sentences at full stops and never treated as a heading.
+14. Text on the same row as a "Figure" number label belongs to that caption, however the PDF stores it. The caption is read left to right, starting with the label.
