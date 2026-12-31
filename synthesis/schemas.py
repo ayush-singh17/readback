@@ -11,7 +11,6 @@ class HighlightOut(Output):
     key_seq: int
     takeaway: str = Field(
         description="Explain the flagged passage in 2 to 4 plain sentences using only the source.",
-        json_schema_extra={"pattern": r'^[^.!?"\\\r\n\t]+[.!?]( [^.!?"\\\r\n\t]+[.!?]){1,3}$'},
     )
     missing_context: str
     example_quote: str | None
