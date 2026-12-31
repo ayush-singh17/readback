@@ -1,6 +1,10 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, TypeVar
+
+from pydantic import BaseModel
+
+from synthesis.schemas import BriefOut
 
 SourceType = Literal["pdf", "web"]
 Synth = Callable[[str], bytes]
@@ -59,6 +63,7 @@ class Sentence:
     page_kind: Literal["front_matter", "body"]
     raw_text: str
     tts_text: str
+    page_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -69,3 +74,42 @@ class Flag:
     end_seq: int
     mode: Literal["hotkey", "selection"]
     status: Literal["pending", "done", "failed"]
+
+
+@dataclass(frozen=True)
+class Highlight:
+    start_seq: int
+    end_seq: int
+    verbatim_quote: str
+    page_ref: str
+    takeaway: str | None
+    missing_context: str | None
+    example: str | None
+
+
+@dataclass(frozen=True)
+class ExportSection:
+    page_start: int
+    page_end: int
+    brief: BriefOut | None
+    diagram_mermaid: str | None
+    highlights: list[Highlight]
+    page_ref: str = ""
+
+
+@dataclass(frozen=True)
+class ExportModel:
+    document_id: str
+    title: str
+    sections: list[ExportSection]
+    other_highlights: list[Highlight]
+
+
+M = TypeVar("M", bound=BaseModel)
+LLM = Callable[[str, str, type[M], float], M]
+Ask = Callable[[str, str, type[M]], M]
+DiagramValidator = Callable[[str, str], bool]
+
+
+def page_reference(first, last):
+    return f"p. {first}" if first == last else f"p. {first} – p. {last}"

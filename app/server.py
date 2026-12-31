@@ -1,7 +1,8 @@
 import argparse
 import asyncio
+import time
 from collections.abc import Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from functools import partial
 from pathlib import Path
 from typing import Literal
@@ -18,17 +19,26 @@ from app.errors import ReadbackError
 from audio.buffer_queue import BufferQueue
 from audio.session import record_played, save_position, start_seek, store_flag
 from audio.tts_engine import fake_synthesize, synthesize
-from config import ALLOWED_HOSTS, ALLOWED_ORIGINS, DATA_DIR, EXPORT_FLUSH_BUDGET_S, PORT
+from config import ALLOWED_HOSTS, ALLOWED_ORIGINS, DATA_DIR, EXPORT_FLUSH_BUDGET_S, LLM_MODEL, PORT
+from export.pdf_compiler import validate_diagram as chromium_validate
+from export.service import export_document
 from ingestion.fetcher import fetch_url, system_resolve
 from ingestion.ingest import ingest
 from storage.db import Database
-from storage.models import Synth
+from storage.models import LLM, DiagramValidator, Synth
+from synthesis.batch_scheduler import run_pending
+from synthesis.llm_client import make_ollama_llm
+from synthesis.worker import SynthesisWorker
 
 UI = Path(__file__).resolve().parents[1] / "ui"
 
 
 class Article(BaseModel):
     url: str
+
+
+class ExportRequest(BaseModel):
+    format: Literal["md", "pdf"]
 
 
 class Seek(BaseModel):
@@ -53,8 +63,8 @@ def create_app(
     data_dir: Path,
     *,
     synth: Synth,
-    llm: Callable | None = None,
-    validate_diagram: Callable | None = None,
+    llm: LLM | None = None,
+    validate_diagram: DiagramValidator | None = None,
     resolve: Callable[[str], list[str]] = system_resolve,
     transport: httpx.BaseTransport | None = None,
     auto_synthesis: bool = True,
@@ -71,11 +81,20 @@ def create_app(
     queue = BufferQueue(synth, db, cache)
     session = None
     playback_lock = asyncio.Lock()
+    validate = validate_diagram or chromium_validate
+    worker = SynthesisWorker(db, llm, validate) if auto_synthesis and llm is not None else None
 
     @asynccontextmanager
     async def lifespan(app):
-        yield
-        await queue.close()
+        task = asyncio.create_task(worker.run()) if worker else None
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+            await queue.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.queue = queue
@@ -153,6 +172,8 @@ def create_app(
             await asyncio.to_thread(record_played, db, key, body.seq, body.epoch)
             if session == (key, body.epoch):
                 await queue.advance(key, body.seq)
+        if worker:
+            worker.notify(key, body.seq == await asyncio.to_thread(db.last_speakable_seq, key))
         return Response(status_code=204)
 
     @app.post("/documents/{key}/position")
@@ -181,6 +202,18 @@ def create_app(
         }
         return JSONResponse(result, 201 if created else 200)
 
+    @app.post("/documents/{key}/export")
+    async def export(key: str, body: ExportRequest):
+        deadline = time.monotonic() + export_budget_s
+        await asyncio.to_thread(db.summary, key)
+        if llm is not None:
+            with suppress(TimeoutError):
+                async with asyncio.timeout(max(0, deadline - time.monotonic())):
+                    await asyncio.to_thread(
+                        run_pending, db, llm, key, flush=True, validate=validate, deadline=deadline
+                    )
+        return await asyncio.to_thread(export_document, db, key, body.format)
+
     app.mount("/ui", StaticFiles(directory=UI), name="ui")
     return app
 
@@ -190,4 +223,7 @@ if __name__ == "__main__":
     parser.add_argument("--fake-tts", action="store_true")
     args = parser.parse_args()
     voice = fake_synthesize if args.fake_tts else synthesize
-    uvicorn.run(create_app(DATA_DIR, synth=voice), host="127.0.0.1", port=PORT)
+    if not LLM_MODEL:
+        parser.error("Set LLM_MODEL to an installed local Ollama model")
+    app = create_app(DATA_DIR, synth=voice, llm=make_ollama_llm(LLM_MODEL))
+    uvicorn.run(app, host="127.0.0.1", port=PORT)

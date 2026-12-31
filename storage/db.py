@@ -19,9 +19,7 @@ def many(con, sql, *args):
 
 
 def validate_seq(con, doc_id, seq):
-    row = con.execute(
-        "SELECT tts_text FROM sentences WHERE doc_id=? AND seq=?", (doc_id, seq)
-    ).fetchone()
+    row = con.execute("SELECT tts_text FROM sentences WHERE doc_id=? AND seq=?", (doc_id, seq)).fetchone()
     if row is None:
         one(con, "SELECT id FROM documents WHERE id=?", doc_id)
         raise ReadbackError("BAD_SEQ")
@@ -128,7 +126,7 @@ class Database:
     def sentences(self, key):
         rows = self.connection.execute(
             """
-            SELECT s.doc_id,s.seq,s.page,s.paragraph,p.kind,s.raw_text,s.tts_text
+            SELECT s.doc_id,s.seq,s.page,s.paragraph,p.kind,s.raw_text,s.tts_text,p.label
             FROM sentences s JOIN pages p ON s.doc_id=p.doc_id AND s.page=p.number
             WHERE s.doc_id=? ORDER BY s.seq
         """,
@@ -140,3 +138,8 @@ class Database:
         return one(self.connection, "SELECT tts_text FROM sentences WHERE doc_id=? AND seq=?", key, seq)[
             "tts_text"
         ]
+
+    def last_speakable_seq(self, key):
+        return self.connection.execute(
+            "SELECT max(seq) FROM sentences WHERE doc_id=? AND tts_text!=''", (key,)
+        ).fetchone()[0]

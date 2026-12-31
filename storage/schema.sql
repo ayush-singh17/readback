@@ -56,3 +56,30 @@ CREATE TABLE IF NOT EXISTS flags (
     FOREIGN KEY(doc_id, start_seq) REFERENCES sentences,
     FOREIGN KEY(doc_id, end_seq) REFERENCES sentences
 );
+CREATE TABLE IF NOT EXISTS highlights (
+    id INTEGER PRIMARY KEY,
+    doc_id TEXT NOT NULL REFERENCES documents,
+    start_seq INTEGER NOT NULL,
+    end_seq INTEGER NOT NULL,
+    body_json TEXT NOT NULL,
+    FOREIGN KEY(doc_id, start_seq) REFERENCES sentences,
+    FOREIGN KEY(doc_id, end_seq) REFERENCES sentences
+);
+CREATE TABLE IF NOT EXISTS batches (
+    id INTEGER PRIMARY KEY,
+    doc_id TEXT NOT NULL REFERENCES documents,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','running','done','failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    brief_json TEXT,
+    diagram_mermaid TEXT,
+    UNIQUE(doc_id,id)
+);
+CREATE TABLE IF NOT EXISTS batch_pages (
+    doc_id TEXT NOT NULL,
+    page INTEGER NOT NULL,
+    batch_id INTEGER NOT NULL,
+    PRIMARY KEY(doc_id,page),
+    FOREIGN KEY(doc_id,page) REFERENCES pages,
+    FOREIGN KEY(doc_id,batch_id) REFERENCES batches(doc_id,id)
+);
+CREATE INDEX IF NOT EXISTS pages_by_batch ON batch_pages(batch_id,page);
