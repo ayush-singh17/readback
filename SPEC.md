@@ -461,3 +461,4 @@ Items 1–4 are approved. The rest are working assumptions.
 4. The test page is served at `GET /ui/dev.html`.
 5. A PDF block that sits entirely above an earlier block, and overlaps it horizontally, is read before it. Columns side by side keep their order.
 6. A top or bottom 8% line repeating (digits masked) on at least 3 pages is a running header or footer and is removed.
+7. Consecutive heading lines of the same size are one heading. A paragraph without end punctuation continues into the next block on the same page if that block starts with a lowercase letter.
