@@ -3,6 +3,7 @@ from collections import defaultdict
 
 from storage.db import one
 from storage.models import ExportModel, ExportSection, Highlight, page_reference
+from synthesis.quote_verifier import without_repetitions
 from synthesis.schemas import BriefOut
 
 
@@ -20,7 +21,7 @@ def build_export_model(db, doc_id: str) -> ExportModel:
             (doc_id,),
         )
         for body, page in rows:
-            highlights[membership.get(page)].append(Highlight(**json.loads(body)))
+            highlights[membership.get(page)].append(without_repetitions(Highlight(**json.loads(body))))
         flags = con.execute(
             "SELECT start_seq,end_seq FROM flags WHERE doc_id=? AND highlight_id IS NULL", (doc_id,)
         )

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Output(BaseModel):
@@ -9,7 +9,10 @@ class Output(BaseModel):
 
 class HighlightOut(Output):
     key_seq: int
-    takeaway: str
+    takeaway: str = Field(
+        description="Explain the flagged passage in 2 to 4 plain sentences using only the source.",
+        json_schema_extra={"pattern": r'^[^.!?"\\\r\n\t]+[.!?]( [^.!?"\\\r\n\t]+[.!?]){1,3}$'},
+    )
     missing_context: str
     example_quote: str | None
 
