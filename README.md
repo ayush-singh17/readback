@@ -14,7 +14,7 @@ In this 18-second demo, the reader has already heard five of the six sentences o
 
 ## Why I built Readback
 
-Reading technical PDFs and long articles when you are tired usually fails in one of two ways: either you stop reading, or you highlight lines that lose their meaning the moment you revisit them weeks later. Standard read-aloud tools help you finish a chapter, but leave you without usable notes; generic "summarize this PDF" tools skip what actually mattered to *you* and invent context you never read. Readback separates passive listening from note compilation so you can jump through text effortlessly, flag what clicks, and export grounded study notes built strictly from the pages you actually heard.
+Reading technical PDFs and long articles when you are tired usually fails in one of two ways: either you stop reading, or you highlight lines that lose their meaning the moment you revisit them weeks later. Standard read-aloud tools help you finish a chapter but leave you without usable notes, and a summary of the whole document can dwell on sections you skipped and miss what mattered to you. Readback builds study notes from the pages you mostly heard (80% or more) and the passages you flag.
 
 ## Worth reading even if you don't run the app
 
