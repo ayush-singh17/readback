@@ -14,11 +14,7 @@ In this 18-second demo, the reader has already heard five of the six sentences o
 
 ## Why I built Readback
 
-When I was tired, I’d either close a technical PDF halfway through a chapter or keep highlighting lines I meant to come back to. Weeks later, I’d find a sentence in yellow and wonder, *What was I trying to remember here?*
-
-Read-aloud tools helped me finish chapters and long articles, but I still had to go back and take notes. A summary of the whole document could spend a paragraph on a section I’d skipped and leave out the one example that made an idea click.
-
-I built Readback so I could jump between passages, press **C** to save that example and keep listening. When I’m ready to review, my listening history determines which pages get a brief. My flags tell Readback which passages to quote and explain, with a page reference so I can check the source.
+Reading technical PDFs and long articles when you are tired usually fails in one of two ways: either you stop reading, or you highlight lines that lose their meaning the moment you revisit them weeks later. Standard read-aloud tools help you finish a chapter, but leave you without usable notes; generic "summarize this PDF" tools skip what actually mattered to *you* and invent context you never read. Readback separates passive listening from note compilation so you can jump through text effortlessly, flag what clicks, and export grounded study notes built strictly from the pages you actually heard.
 
 ## Quick start
 
