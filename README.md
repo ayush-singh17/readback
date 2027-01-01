@@ -22,7 +22,7 @@ I built Readback so I could jump between passages, press **C** to save that exam
 
 ## Quick start
 
-Use Python 3.12, Node.js 22.12 or later with npm, and [Ollama](https://ollama.com/). Start the Ollama app or run `ollama serve` in a separate terminal. Readback expects a **local** model with at least 16,384 tokens of context at `127.0.0.1:11434`. The example uses Qwen 2.5 1.5B.
+Use Python 3.12, Node.js 22.12 or later with npm, and [Ollama](https://ollama.com/). Start the Ollama app or run `ollama serve` in a separate terminal. Readback expects a **local** model with at least 16,384 tokens of context at `127.0.0.1:11434`. The example uses `gemma4:e4b`.
 
 From the repository root on macOS or Linux, create a virtual environment.
 
@@ -44,8 +44,8 @@ python -m pip install -r requirements.txt
 python -m playwright install chromium
 npm ci --prefix ui
 npm run build --prefix ui
-ollama pull qwen2.5:1.5b
-export LLM_MODEL=qwen2.5:1.5b
+ollama pull gemma4:e4b
+export LLM_MODEL=gemma4:e4b
 python -m app.server
 ```
 
@@ -143,21 +143,21 @@ The [request tests](tests/test_v01.py) exercise foreign origins, invalid content
 
 ## Benchmarks
 
-These are individual v1.0 test runs. Both used pytest 9.2.0 and the same 20-page synthetic PDF fixture for the voice and export checks. Hardware, model and cache state can change these numbers.
+These are individual v1.0 test runs. Both used the same 20-page synthetic PDF fixture for the voice and export checks. Hardware, model and cache state can change these numbers.
 
 | Run | Full suite | Audio duration | Timed fetch | Markdown + PDF |
 | --- | ---: | ---: | ---: | ---: |
-| macOS · Apple M5 Pro · 24 GB · Python 3.12.16 | 110 passed in 58.20 s | 33.77 s | 2.96 s | 6.3 s |
+| macOS · Apple M5 Pro · 24 GB · Python 3.12.16 | 110 passed in 61.53 s | 33.77 s | 2.87 s | 7.7 s |
 | Linux x86-64 · Python 3.12.14 | 110 passed in 150.87 s | 33.77 s | 16.38 s | 34.5 s |
 
-**Voice.** The [real-voice test](tests/test_v01.py) fetches the first clip before starting the timer. It then requests ten more clips, checks non-silent 24 kHz mono WAV data and posts playback acknowledgements. The M5 Pro delivered Kokoro audio at **11.4× real time** during that window (33.77 s ÷ 2.96 s). Buffering can overlap the requests. The timer includes HTTP and database work. On Linux, the server separately logged 13.25 s for the first synthesis, including model loading.
+**Voice.** The [real-voice test](tests/test_v01.py) fetches the first clip before starting the timer. It then requests ten more clips, checks non-silent 24 kHz mono WAV data and posts playback acknowledgements. The M5 Pro delivered Kokoro audio at **11.8× real time** during that window (33.77 s ÷ 2.87 s). Buffering can overlap the requests. The timer includes HTTP and database work. On Linux, the server separately logged 13.25 s for the first synthesis, including model loading.
 
 **Export.** The [real-model test](tests/test_v02.py) uses silent test audio, marks two pages heard, flags a passage and times Markdown followed by PDF. Both exports use the same database. The timer includes pending model work and PDF rendering. The test checks that the explanation completed and the response began with the PDF file signature. It does not grade the explanation.
 
 **How to interpret the numbers**
 
-- The Mac used Kokoro for speech and `gemma4:e4b` through Ollama for notes. The six pytest warnings covered five SWIG deprecations and one optional SOCKS dependency warning.
-- The Linux run used the code at [a27a58d](https://github.com/ayush-singh17/readback/commit/a27a58d15df084b2b7ecbc8e2b0b37bfe5fbc9ee), CPU PyTorch 2.8.0, Kokoro 0.9.4, Qwen 2.5 1.5B Instruct `Q4_K_M` through Ollama 0.40.26, and system Chromium 156. Both environments reported Lucide `use client` warnings during the Vite build.
+- The Mac used Kokoro for speech and `gemma4:e4b` through Ollama for notes.
+- The Linux run used the code at [a27a58d](https://github.com/ayush-singh17/readback/commit/a27a58d15df084b2b7ecbc8e2b0b37bfe5fbc9ee), pytest 9.2.0, CPU PyTorch 2.8.0, Kokoro 0.9.4, Qwen 2.5 1.5B Instruct `Q4_K_M` through Ollama 0.40.26, and system Chromium 156. The Linux build reported Lucide `use client` warnings from Vite.
 - An earlier development run took 33.82 s to fetch 33.77 s of audio and failed the real-time check. Measure on your own machine before relying on uninterrupted playback.
 
 ### Reproduce the checks
