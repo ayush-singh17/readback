@@ -24,7 +24,7 @@ python -m app.server
 Open [Readback](http://127.0.0.1:8765/). Drop a PDF onto the upload area, choose a file, or paste an article URL and select **Import**. The reader remembers the open document in that browser. It opens at the saved sentence and waits for **Play**.
 
 - Double-click a sentence to play from there. Use the page menu, contents or **Next heading** to jump.
-- Press **C** or click **Flag** to save the current sentence with up to two preceding sentences heard since the last jump. Select text and choose **Add to Notes** to save a specific range of up to 20 sentences.
+- Press **C** or click **Flag** to save the highlighted sentence, even before playback. The flag includes up to two preceding sentences heard since the last jump. A gold underline marks saved passages and stays visible when you reopen the document. Select text and choose **Add to Notes** to save a specific range of up to 20 sentences.
 - Choose **Export Markdown** or **Export PDF** in the sidebar. On narrow screens, the list button opens the contents and export menu.
 
 The production build includes fonts, icons and scripts locally. Rebuild after changing the reader. For development, run `npm run dev --prefix ui` in a separate terminal with the Python server running. [Vite](http://127.0.0.1:5173/) proxies document requests to the local server. The [listening test page](http://127.0.0.1:8765/ui/dev.html) remains available without a build.

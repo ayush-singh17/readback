@@ -8,6 +8,8 @@
   --deep: #00524e;
   --tint: #e6f5f2;
   --highlight: #baebe1;
+  --flag: #fff0ba;
+  --flag-line: #a86b04;
   --space: 1rem;
   --radius: .55rem;
   --rail: clamp(16rem, 23vw, 21rem);
@@ -184,6 +186,7 @@ article:focus-visible { outline-offset: -3px }
 .sheet h2 { font: 650 1.75rem/1.3 var(--serif); letter-spacing: -.025em }
 .sheet p, .sheet h2 { margin-top: 1rem }
 [data-seq] { border-radius: .15rem; box-decoration-break: clone }
+[data-flagged] { background: var(--flag); box-shadow: inset 0 -2px var(--flag-line) }
 [data-seq]:hover { background: var(--tint) }
 [data-seq][aria-current] { background: var(--highlight); color: var(--deep) }
 ::selection { background: var(--accent); color: var(--paper) }

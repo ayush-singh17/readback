@@ -13,7 +13,7 @@ const messages = {
   RENDERER_MISSING: "PDF export requires Chromium. Try Markdown instead."
 }
 
-async function request(path, data) {
+export async function request(path, data) {
   const pdf = data instanceof File
   const response = await fetch(path, data === undefined ? {} : {
     method: "POST",

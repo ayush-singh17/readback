@@ -17,8 +17,8 @@ export class Player {
     this.render({ seq: this.seq, playing: this.playing, started: this.started })
   }
 
-  post(route, data) {
-    const result = this.pending.then(() => json(this.doc.path + route, data))
+  post(route, data, send = json) {
+    const result = this.pending.then(() => send(this.doc.path + route, data))
     this.pending = result.catch(error => this.notify(error.message))
     return result
   }
@@ -66,8 +66,7 @@ export class Player {
     this.load = new AbortController()
     const { signal } = this.load
     this.playing = true
-    if (this.started) this.update()
-    else this.render(previous => ({ ...previous, playing: true }))
+    this.update()
     try {
       if (this.seeking) {
         const { epoch } = await this.seeking

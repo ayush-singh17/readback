@@ -109,6 +109,11 @@ class Database:
                                        WHERE doc_id=? ORDER BY start_seq""",
             key,
         )
+        meta["flags"] = many(
+            con,
+            "SELECT start_seq,end_seq FROM flags WHERE doc_id=? ORDER BY start_seq,end_seq",
+            key,
+        )
         return meta
 
     def page(self, key, number):

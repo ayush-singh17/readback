@@ -3,10 +3,15 @@ import {
   BookOpen, Check, ChevronDown, Download, FileText, Flag, List, LoaderCircle,
   Pause, Play, SkipForward, X
 } from "lucide-react"
-import { download } from "./api"
+import { download, request } from "./api"
 import { Player } from "./player"
 
-const Page = memo(function Page({ page, current, headings }) {
+function markRange(marked, { start_seq, end_seq }) {
+  for (let seq = start_seq; seq <= end_seq; seq++) marked.add(seq)
+  return marked
+}
+
+const Page = memo(function Page({ page, current, headings, flagged }) {
   const paragraphs = useMemo(() => {
     const groups = []
     for (const sentence of page.sentences) {
@@ -24,7 +29,8 @@ const Page = memo(function Page({ page, current, headings }) {
       const Tag = heading && first.raw_text.toLowerCase().includes(heading.title.toLowerCase()) ? "h2" : "p"
       return <Tag key={first.seq}>
         {group.map(({ seq, raw_text }) => <React.Fragment key={seq}>
-          <span data-seq={seq} aria-current={seq === current ? "true" : undefined}>{raw_text}</span>{" "}
+          <span data-seq={seq} data-flagged={flagged.has(seq) || undefined}
+            aria-current={seq === current ? "true" : undefined}>{raw_text}</span>{" "}
         </React.Fragment>)}
       </Tag>
     })}
@@ -52,6 +58,7 @@ export default function Reader({ doc, busy, message, notify }) {
   const [selection, setSelection] = useState(null)
   const [menu, setMenu] = useState(false)
   const [exporting, setExporting] = useState(null)
+  const [flagged, setFlagged] = useState(() => doc.flags.reduce(markRange, new Set()))
   const [saving, setSaving] = useState(false)
   const { seq, playing, started } = state
   const headings = useMemo(() => new Map(doc.headings.map(h => [h.start_seq, h])), [doc])
@@ -95,13 +102,15 @@ export default function Reader({ doc, busy, message, notify }) {
   }
 
   async function flag(range) {
-    if (busy || saving || (!range && !started)) return
+    if (busy || saving) return
     setSaving(true)
     const data = range ? { mode: "selection", ...range } : { mode: "hotkey", seq }
     try {
-      await player.post("/flags", data)
+      const response = await player.post("/flags", data, request)
+      const saved = await response.json()
+      setFlagged(previous => markRange(new Set(previous), saved))
       if (range) clearSelection()
-      notify("Flag saved")
+      notify(response.status === 200 ? "Flag saved, already in your notes" : "Flag saved")
     } catch (error) {
       notify(error.message)
     } finally {
@@ -113,7 +122,8 @@ export default function Reader({ doc, busy, message, notify }) {
     function shortcut(event) {
       if (event.key === "Escape") setMenu(false)
       if (event.isComposing || event.key.toLowerCase() !== "c" || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
-      if (event.target.closest("input, textarea, select, [contenteditable]")) return
+      if (event.target.closest("input, textarea, [contenteditable]")) return
+      event.preventDefault()
       flag()
     }
     document.addEventListener("keydown", shortcut)
@@ -165,7 +175,7 @@ export default function Reader({ doc, busy, message, notify }) {
         const target = event.target.closest("[data-seq]")
         if (target) jump(Number(target.dataset.seq), true)
       }}>
-        {doc.pages.map(p => <Page key={p.number} page={p} current={p === page ? seq : null} headings={headings} />)}
+        {doc.pages.map(p => <Page key={p.number} page={p} current={p === page ? seq : null} headings={headings} flagged={flagged} />)}
       </article>
       {selection && <button className="add" disabled={saving} onMouseDown={event => event.preventDefault()}
         onClick={() => flag(selection)}><Flag />Add to Notes</button>}
@@ -189,12 +199,12 @@ export default function Reader({ doc, busy, message, notify }) {
         <button aria-label="Next heading" title="Next heading" disabled={!next || busy} onClick={() => jump(next.start_seq)}>
           <SkipForward /><span>Next heading</span>
         </button>
-        <button aria-label="Flag" title="Flag current sentence (C)" disabled={!started || saving || busy} onClick={() => flag()}>
+        <button aria-label="Flag" title="Flag current sentence (C)" disabled={saving || busy} onClick={() => flag()}>
           <Flag />Flag<kbd>C</kbd>
         </button>
       </div>
       <div role="status">
-        {message === "Flag saved" && <Check />}
+        {message.startsWith("Flag saved") && <Check />}
         {message || (playing ? "Playing" : started ? "Paused" : "Ready to play")}
       </div>
     </footer>
