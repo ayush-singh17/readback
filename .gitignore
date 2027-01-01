@@ -13,3 +13,5 @@ __pycache__/
 *.pth
 
 notes.*
+node_modules/
+ui/dist/

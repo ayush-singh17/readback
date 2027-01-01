@@ -214,7 +214,15 @@ def create_app(
                     )
         return await asyncio.to_thread(export_document, db, key, body.format)
 
-    app.mount("/ui", StaticFiles(directory=UI), name="ui")
+    @app.get("/ui/{asset}")
+    def dev_asset(asset: str):
+        if asset not in {"dev.html", "dev.js", "dev.css"}:
+            raise ReadbackError("NOT_FOUND", 404)
+        return FileResponse(UI / asset)
+
+    dist = UI / "dist"
+    if dist.is_dir():
+        app.mount("/", StaticFiles(directory=dist, html=True), name="reader")
     return app
 
 
