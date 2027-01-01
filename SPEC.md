@@ -475,3 +475,8 @@ Items 1–4 are approved. The rest are working assumptions.
 18. Exports show page references as "p. <label>".
 19. An example or context that only repeats the quote, or part of it, is left out.
 20. Each takeaway explains the flagged text in plain words in 2 to 4 sentences, using only the supplied text.
+21. v1.0 starts now: a React reader in ui/src, built with Vite to ui/dist and served at GET /. package-lock.json is committed, versions are exact, ui/dist and node_modules are not committed, and nothing loads from another site. dev.html stays.
+22. The reader has: a PDF file input, a URL field labelled "Article URL" with an import button, buttons named Play, Pause, Next heading, Flag, Add to Notes, Export Markdown and Export PDF, and a status message with role "status" that shows "Flag saved" after a flag and stays visible while scrolling.
+23. Every sentence of the open document is an element with data-seq. The current one has aria-current="true" and is scrolled into view during playback.
+24. Opening or reloading a document returns to the saved position without playing. The open document is remembered across reloads. Double-click seeks and plays.
+25. Add to Notes appears only when text is selected. The C key flags the current sentence, except in text fields, with Ctrl or Cmd, or when auto-repeating.
