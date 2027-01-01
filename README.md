@@ -16,6 +16,13 @@ In this 18-second demo, the reader has already heard five of the six sentences o
 
 Reading technical PDFs and long articles when you are tired usually fails in one of two ways: either you stop reading, or you highlight lines that lose their meaning the moment you revisit them weeks later. Standard read-aloud tools help you finish a chapter, but leave you without usable notes; generic "summarize this PDF" tools skip what actually mattered to *you* and invent context you never read. Readback separates passive listening from note compilation so you can jump through text effortlessly, flag what clicks, and export grounded study notes built strictly from the pages you actually heard.
 
+## Worth reading even if you don't run the app
+
+- **[Seek handling](audio/buffer_queue.py) and [playback epochs](audio/session.py):** drop queued speech after a jump and keep late playback events from moving the resume position.
+- **[Guarded URL fetcher](ingestion/fetcher.py):** checks every resolved address, connects to the checked IP and checks each redirect.
+- **[Quote checks](synthesis/quote_verifier.py) and [diagram gate](synthesis/diagram_gate.py):** remove repeated fragments and skip diagrams for ordinary prose.
+- **[PDF layout handling](ingestion/pdf_parser.py):** uses page geometry to keep figure captions out of the middle of sentences.
+
 ## Quick start
 
 Use Python 3.12, Node.js 22.12 or later with npm, and [Ollama](https://ollama.com/). Start the Ollama app or run `ollama serve` in a separate terminal. Readback expects a **local** model with at least 16,384 tokens of context at `127.0.0.1:11434`. The example uses `gemma4:e4b`.
@@ -191,6 +198,14 @@ curl --fail -H 'Content-Type: application/json' -d '{"format":"md"}' \
 curl --fail -H 'Content-Type: application/json' -d '{"format":"pdf"}' \
   "http://127.0.0.1:8765/documents/$DOCUMENT_ID/export" -o notes.pdf
 ```
+
+## Where I'd love feedback or help
+
+Open an issue if you want to try one of these.
+
+- **Note quality:** better prompts or checks so small local models repeat themselves less.
+- **Exports and inputs:** EPUB import, Obsidian-friendly frontmatter or Anki card export.
+- **Model providers:** optional cloud backends, off by default, with a clear warning that document text would leave your machine. Ollama stays the default.
 
 ## License
 
