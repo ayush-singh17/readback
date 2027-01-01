@@ -3,8 +3,8 @@ import pytest
 
 from test_v01 import ROOT
 
-FIRST = "High-level explanations of the fundamental concepts behind large language models (LLMs)"
-SECOND = "Insights into the transformer architecture from which LLMs are derived"
+FIRST = "Plain-language explanations of the basic ideas behind small garden ponds for beginners"
+SECOND = "Insights into the clay lining method from which most ponds are built"
 
 
 def texts(doc):
@@ -32,26 +32,26 @@ def test_wrapped_list_items_stay_whole(size, step):
         page.insert_text((90, y), " ".join(words[:5]), fontsize=size)
         page.insert_text((90, y + step), " ".join(words[5:]), fontsize=size)
         y += step * 2 + 10
-    page.insert_text((110, 420), "Large language models are deep neural networks.", fontname="tiro", fontsize=10.5)
+    page.insert_text((110, 420), "Small garden ponds are shallow planted pools.", fontname="tiro", fontsize=10.5)
     body(page, 440, 14, "Body")
     found = texts(doc)
     assert FIRST in found and SECOND in found, found[:6]
-    assert "Large language models are deep neural networks." in found, found[:8]
+    assert "Small garden ponds are shallow planted pools." in found, found[:8]
 
 
 def figure_page(caption):
     doc = pymupdf.open()
     page = doc.new_page(width=595, height=842)
     body(page, 90, 8, "Before")
-    page.insert_text((230, 235), "Creates plausible text given a partial input", fontname="hebo", fontsize=10)
+    page.insert_text((230, 235), "Collects rain water from a sloping roof", fontname="hebo", fontsize=10)
     page.draw_bezier((300, 240), (300, 255), (340, 250), (335, 268), color=(0, 0, 0))
-    for x, label in ((60, "TEXT COMPLETION"), (200, "Breakfast is the"), (390, "most important meal")):
+    for x, label in ((60, "RAIN HARVESTING"), (200, "Water enters the"), (390, "filter tank outlet")):
         page.insert_text((x, 290), label, fontsize=10)
     page.draw_rect(pymupdf.Rect(190, 272, 320, 300), color=None, fill=(0.85, 0.9, 0.9))
     page.draw_rect(pymupdf.Rect(380, 272, 530, 300), color=None, fill=(0.85, 0.9, 0.9))
     page.draw_line((170, 265), (170, 340), color=(0, 0, 0))
     page.draw_bezier((260, 310), (275, 325), (245, 335), (255, 345), color=(0, 0, 0))
-    page.insert_text((190, 358), "Completes a task given a few examples", fontname="hebo", fontsize=10)
+    page.insert_text((190, 358), "Stores the water for a few dry weeks", fontname="hebo", fontsize=10)
     if caption:
         page.insert_text((110, 390), caption, fontname="hebo", fontsize=10)
     body(page, 420, 16, "After")
@@ -59,10 +59,10 @@ def figure_page(caption):
 
 
 def test_figure_labels_are_skipped_and_caption_is_read():
-    caption = "Figure 1.6 Examples of completion tasks"
+    caption = "Figure 1.6 Examples of water storage"
     found = texts(figure_page(caption))
     joined = " ".join(found)
-    for label in ("Creates plausible", "TEXT COMPLETION", "Breakfast", "most important", "Completes a task"):
+    for label in ("Collects rain", "RAIN HARVESTING", "Water enters", "filter tank", "Stores the water"):
         assert label not in joined, label
     assert caption in found, found
     assert "Before line 7" in joined and "After line 0" in joined
@@ -70,4 +70,4 @@ def test_figure_labels_are_skipped_and_caption_is_read():
 
 def test_boxed_text_without_a_figure_caption_is_kept():
     joined = " ".join(texts(figure_page(None)))
-    assert "Breakfast is the" in joined and "Completes a task" in joined, joined
+    assert "Water enters the" in joined and "Stores the water" in joined, joined

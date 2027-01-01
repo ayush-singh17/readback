@@ -2,8 +2,8 @@ import pytest
 
 from test_v01 import ROOT
 
-QUOTE = "An LLM is a neural network designed to understand, generate, and respond to humanlike text."
-NEARBY = "These models are trained on massive amounts of text data."
+QUOTE = "A rain gauge is a simple tool designed to collect, measure, and record the water that falls."
+NEARBY = "These gauges are placed on open ground away from tall trees."
 
 
 def highlight(context_text, example):
@@ -19,7 +19,7 @@ def highlight(context_text, example):
     return highlight_pass(ask, sentences, 0, 0, "hotkey")
 
 
-@pytest.mark.parametrize("repeat", [QUOTE, "  " + QUOTE.rstrip(".") + "  ", "a neural network designed to understand"])
+@pytest.mark.parametrize("repeat", [QUOTE, "  " + QUOTE.rstrip(".") + "  ", "a simple tool designed to collect"])
 def test_example_and_context_that_repeat_the_quote_are_dropped(repeat):
     result = highlight(repeat, repeat)
     assert result.example is None, result.example

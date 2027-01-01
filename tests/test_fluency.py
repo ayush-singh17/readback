@@ -18,24 +18,24 @@ def sentences(draw):
 
 def test_two_line_title_is_one_sentence():
     def draw(page):
-        page.insert_text((60, 100), "Understanding large", fontsize=24)
-        page.insert_text((60, 128), "language models", fontsize=24)
+        page.insert_text((60, 100), "Observing common", fontsize=24)
+        page.insert_text((60, 128), "garden birds", fontsize=24)
 
-    assert "Understanding large language models" in sentences(draw)
+    assert "Observing common garden birds" in sentences(draw)
 
 
 def test_sentence_split_across_blocks_is_rejoined():
     def draw(page):
-        page.insert_text((60, 150), "These models ushered in a new era for")
-        page.insert_text((60, 200), "natural language processing.")
+        page.insert_text((60, 150), "The new pumps brought a better supply of")
+        page.insert_text((60, 200), "clean water to every house.")
 
-    assert "These models ushered in a new era for natural language processing." in sentences(draw)
+    assert "The new pumps brought a better supply of clean water to every house." in sentences(draw)
 
 
 def test_different_headings_stay_apart():
     def draw(page):
-        page.insert_text((60, 100), "Understanding models", fontsize=24)
-        page.insert_text((60, 160), "Stages of building", fontsize=16)
+        page.insert_text((60, 100), "Observing birds", fontsize=24)
+        page.insert_text((60, 160), "Stages of nesting", fontsize=16)
 
     found = sentences(draw)
-    assert "Understanding models" in found and "Stages of building" in found, found
+    assert "Observing birds" in found and "Stages of nesting" in found, found

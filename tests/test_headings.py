@@ -2,7 +2,7 @@ import pymupdf
 
 from test_v01 import ROOT
 
-TITLE = "Chapter 1. Introduction to Building AI Applications with Foundation Models"
+TITLE = "Chapter 1. Introduction to Building Garden Ponds with Native Plants"
 
 
 def sentences(draw, toc=None):
@@ -21,8 +21,8 @@ def sentences(draw, toc=None):
 
 
 def title(page):
-    page.insert_text((60, 100), "Chapter 1. Introduction to Building AI", fontsize=22)
-    page.insert_text((60, 128), "Applications with Foundation Models", fontsize=22)
+    page.insert_text((60, 100), "Chapter 1. Introduction to Building Garden", fontsize=22)
+    page.insert_text((60, 128), "Ponds with Native Plants", fontsize=22)
 
 
 def test_heading_is_never_split_without_toc():
@@ -36,11 +36,11 @@ def test_heading_is_never_split_with_toc():
 def test_paragraph_breaks_at_full_stops_only():
     def draw(page):
         page.insert_text((60, 150), "One idea ends here. Another one, e.g. this, is built on")
-        page.insert_text((60, 200), "GPT models and others.")
+        page.insert_text((60, 200), "Clay pipes and others.")
 
     found = sentences(draw)
     assert "One idea ends here." in found, found
-    assert "Another one, e.g. this, is built on GPT models and others." in found, found
+    assert "Another one, e.g. this, is built on Clay pipes and others." in found, found
 
 
 def test_bullets_stay_apart():
