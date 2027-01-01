@@ -85,11 +85,19 @@ def button(page, name):
     return page.get_by_role("button", name=name, exact=True)
 
 
+def wait_until_current(page, seq):
+    end = time.time() + 15
+    while time.time() < end:
+        current = page.locator('[aria-current="true"]')
+        if current.count() and int(current.first.get_attribute("data-seq")) >= seq:
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError(f"playback never reached sentence {seq}")
+
+
 def start_then_pause(page, seq):
     sentence(page, seq).dblclick()
-    page.wait_for_function(
-        "s => document.querySelector('[aria-current=\"true\"]')?.dataset.seq >= s", arg=seq
-    )
+    wait_until_current(page, seq)
     button(page, "Pause").click()
     page.wait_for_timeout(500)
 
@@ -117,7 +125,7 @@ def test_21_single_and_double_click(reader):
 def test_playback_advances_and_reports_played(reader):
     page, seen = reader
     button(page, "Play").click()
-    page.wait_for_function("document.querySelector('[aria-current=\"true\"]').dataset.seq >= 23")
+    wait_until_current(page, 23)
     assert [body["seq"] for body in posts(seen, "played")][:3] == [20, 21, 22]
     button(page, "Pause").click()
 
