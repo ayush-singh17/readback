@@ -480,3 +480,6 @@ Items 1–4 are approved. The rest are working assumptions.
 23. Every sentence of the open document is an element with data-seq. The current one has aria-current="true" and is scrolled into view during playback.
 24. Opening or reloading a document returns to the saved position without playing. The open document is remembered across reloads. Double-click seeks and plays.
 25. Add to Notes appears only when text is selected. The C key flags the current sentence, except in text fields, with Ctrl or Cmd, or when auto-repeating.
+26. Flagged sentences have data-flagged="true" and a visible mark, as soon as they are flagged and after a reload. GET /documents/{id} includes flags: [{start_seq, end_seq}].
+27. C and Flag work whenever a sentence is highlighted, playing or not, including right after opening. This replaces the "Hotkey before any sentence has started" case. The page menu having focus does not block C.
+28. Flagging something already flagged shows "Flag saved, already in your notes".
