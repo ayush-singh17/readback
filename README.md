@@ -2,9 +2,15 @@
 
 Readback is a single-user reader for English PDFs and web articles. It reads aloud with Kokoro, follows the current sentence on screen, and turns listening history and saved passages into Markdown or PDF study notes. A local Ollama model writes the explanations.
 
-The most important design decision was to **separate audio prepared from audio played**. When you open a book, the speech queue can start working through six pages before you press Play. If you jump ahead, those cached pages alone contribute nothing to your notes.
+![Double-click a sentence to start playback, press C to flag it in gold, then export a PDF.](samples/readback.gif)
 
-[Quick start](#quick-start) · [Using the reader](#using-the-reader) · [System design](#system-design) · [Security and privacy](#security-and-privacy) · [Build lessons](#build-lessons) · [Benchmarks](#benchmarks) · [Troubleshooting](#troubleshooting)
+**[Read the sample notes](samples/build-pipeline.md)** · [View the PDF preview](samples/build-pipeline.png) · [Quick start](#quick-start)
+
+In this 18-second demo, the reader has already heard five of the six sentences on the page. The GIF shortens the export wait. Here’s the resulting PDF excerpt, generated with Qwen3 4B through Ollama.
+
+![PDF excerpt showing a Mermaid flowchart from Compile to Test, branching to Deploy or Stop if check fails, followed by the exact quote and explanation.](samples/build-pipeline.png)
+
+[Using the reader](#using-the-reader) · [System design](#system-design) · [Security and privacy](#security-and-privacy) · [Build lessons](#build-lessons) · [Benchmarks](#benchmarks) · [Troubleshooting](#troubleshooting)
 
 ## Quick start
 
@@ -56,7 +62,13 @@ Suppose you play eight distinct sentences on a ten-sentence body page, skip two 
 - **Quotes** come from stored source text. Touching or overlapping flags can merge into one highlight of up to 20 sentences. A selection quotes the full range. For a hotkey flag, the model chooses a sentence number within the range and the application copies that sentence. Additional examples must match the source after normalization.
 - **Explanations** are model output. Readback asks for two to four plain-language sentences. It can also generate key terms, links between flags and a brief, and a flowchart or mind map when useful. Check claims against the quoted passage.
 
+## Why not just paste the chapter into ChatGPT?
+
+A week after highlighting a line about tests, you might forget whether a failure blocks deployment or just triggers a warning. Pasting the chapter into ChatGPT leaves out what you heard, skipped and flagged. Readback uses that history to build your notes and pairs each saved quote with its page number and an explanation based on the surrounding paragraphs.
+
 ## System design
+
+The most important design decision was to **separate audio prepared from audio played**. When you open a book, the speech queue can start working through six pages before you press Play. If you jump ahead, those cached pages alone contribute nothing to your notes.
 
 We built the listening loop first (v0.1), added note generation and exports once playback history was reliable (v0.2), then built the React reader around those APIs (v1.0). Sentences make jumps precise. Pages give a summary enough context. Flags let a reader override the coverage rule for one passage.
 
@@ -84,9 +96,9 @@ flowchart TD
 
 **Keep notes recoverable.** A separate [worker](synthesis/worker.py) schedules local model calls. A lock lets background work and exports share one model call at a time. [SQLite](storage/schema.sql) stores playback events, flags, page assignments, batch status and results. The [scheduler](synthesis/batch_scheduler.py) starts with six consecutive qualifying body pages, then uses groups of four. It can shorten batches to fit the input budget. Export and the last playable sentence trigger processing of shorter runs and outstanding flags.
 
-The [Ollama client](synthesis/llm_client.py) requests structured JSON and disables automatic truncation. It allows up to three attempts for ordinary failures and stops immediately on context overflow.
-
-Batch results commit in one transaction. Startup returns interrupted batches to the pending queue. Export allows up to five minutes for pending synthesis, including time spent waiting for the worker. Rendering happens afterward. If a flag still lacks an explanation, the export keeps the quote and page reference with **explanation pending**.
+- **Model calls.** The [Ollama client](synthesis/llm_client.py) requests structured JSON and disables automatic truncation. It allows up to three attempts for ordinary failures and stops immediately on context overflow.
+- **Diagrams.** A [separate model call](synthesis/diagram_gate.py) checks for an explicit process or hierarchy. Only then does a second call generate a Mermaid flowchart or mind map. Ordinary prose skips both generation and rendering. Readback discards unsafe or unparseable diagrams.
+- **Recovery.** Batch results commit in one transaction. Startup returns interrupted batches to the pending queue. Export allows up to five minutes for pending synthesis, including time spent waiting for the worker. Rendering happens afterward. If a flag still lacks an explanation, the export keeps the quote and page reference with **explanation pending**.
 
 ## Security and privacy
 
@@ -127,16 +139,16 @@ These are individual v1.0 test runs. Both used pytest 9.2.0 and the same 20-page
 
 | Run | Full suite | Audio duration | Timed fetch | Markdown + PDF |
 | --- | ---: | ---: | ---: | ---: |
-| macOS · Python 3.12.16 | 110 passed in 58.20 s | 33.77 s | 2.96 s | 6.3 s |
+| macOS · Apple M5 Pro · 24 GB · Python 3.12.16 | 110 passed in 58.20 s | 33.77 s | 2.96 s | 6.3 s |
 | Linux x86-64 · Python 3.12.14 | 110 passed in 150.87 s | 33.77 s | 16.38 s | 34.5 s |
 
-**Voice.** The [real-voice test](tests/test_v01.py) fetches the first clip before starting the timer. It then requests ten more clips, checks non-silent 24 kHz mono WAV data and posts playback acknowledgements. The macOS run delivered about **11.4 seconds of audio per second elapsed** during that window. Buffering can overlap the requests. The timer includes HTTP and database work. On Linux, the server separately logged 13.25 s for the first synthesis, including model loading.
+**Voice.** The [real-voice test](tests/test_v01.py) fetches the first clip before starting the timer. It then requests ten more clips, checks non-silent 24 kHz mono WAV data and posts playback acknowledgements. The M5 Pro delivered Kokoro audio at **11.4× real time** during that window (33.77 s ÷ 2.96 s). Buffering can overlap the requests. The timer includes HTTP and database work. On Linux, the server separately logged 13.25 s for the first synthesis, including model loading.
 
 **Export.** The [real-model test](tests/test_v02.py) uses silent test audio, marks two pages heard, flags a passage and times Markdown followed by PDF. Both exports use the same database. The timer includes pending model work and PDF rendering. The test checks that the explanation completed and the response began with the PDF file signature. It does not grade the explanation.
 
 **How to interpret the numbers**
 
-- The macOS log omitted the processor and model. Its six pytest warnings covered five SWIG deprecations and one optional SOCKS dependency warning.
+- The Mac used Kokoro for speech and `gemma4:e4b` through Ollama for notes. The six pytest warnings covered five SWIG deprecations and one optional SOCKS dependency warning.
 - The Linux run used the code at [a27a58d](https://github.com/ayush-singh17/readback/commit/a27a58d15df084b2b7ecbc8e2b0b37bfe5fbc9ee), CPU PyTorch 2.8.0, Kokoro 0.9.4, Qwen 2.5 1.5B Instruct `Q4_K_M` through Ollama 0.40.26, and system Chromium 156. Both environments reported Lucide `use client` warnings during the Vite build.
 - An earlier development run took 33.82 s to fetch 33.77 s of audio and failed the real-time check. Measure on your own machine before relying on uninterrupted playback.
 
