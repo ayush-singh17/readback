@@ -4,13 +4,21 @@ Readback is a single-user reader for English PDFs and web articles. It reads alo
 
 ![Double-click a sentence to start playback, press C to flag it in gold, then export a PDF.](samples/readback.gif)
 
-**[Read the sample notes](samples/build-pipeline.md)** · [View the PDF preview](samples/build-pipeline.png) · [Quick start](#quick-start)
+**[Read the sample notes](samples/build-pipeline.md)** · [View the PDF preview](samples/build-pipeline.png) · [Why I built Readback](#why-i-built-readback) · [Quick start](#quick-start)
 
 In this 18-second demo, the reader has already heard five of the six sentences on the page. The GIF shortens the export wait. Here’s the resulting PDF excerpt, generated with Qwen3 4B through Ollama.
 
 ![PDF excerpt showing a Mermaid flowchart from Compile to Test, branching to Deploy or Stop if check fails, followed by the exact quote and explanation.](samples/build-pipeline.png)
 
 [Using the reader](#using-the-reader) · [System design](#system-design) · [Security and privacy](#security-and-privacy) · [Build lessons](#build-lessons) · [Benchmarks](#benchmarks) · [Troubleshooting](#troubleshooting)
+
+## Why I built Readback
+
+When I was tired, I’d either close a technical PDF halfway through a chapter or keep highlighting lines I meant to come back to. Weeks later, I’d find a sentence in yellow and wonder, *What was I trying to remember here?*
+
+Read-aloud tools helped me finish chapters and long articles, but I still had to go back and take notes. A summary of the whole document could spend a paragraph on a section I’d skipped and leave out the one example that made an idea click.
+
+I built Readback so I could jump between passages, press **C** to save that example and keep listening. When I’m ready to review, my listening history determines which pages get a brief. My flags tell Readback which passages to quote and explain, with a page reference so I can check the source.
 
 ## Quick start
 
